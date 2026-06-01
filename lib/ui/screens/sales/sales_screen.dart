@@ -1,0 +1,284 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../../core/providers/sale_provider.dart';
+import '../../../core/providers/product_provider.dart';
+import '../../../core/providers/dashboard_provider.dart';
+import '../../../core/providers/receivable_provider.dart';
+import '../../../core/models/sale.dart';
+import '../../../core/utils/formatters.dart';
+import '../../../ui/theme/app_theme.dart';
+import '../../widgets/empty_state.dart';
+import '../../widgets/confirmation_dialog.dart';
+import 'create_sale_screen.dart';
+import 'sale_detail_screen.dart';
+
+class SalesScreen extends StatefulWidget {
+  const SalesScreen({super.key});
+
+  @override
+  State<SalesScreen> createState() => _SalesScreenState();
+}
+
+class _SalesScreenState extends State<SalesScreen> {
+  String _filter = 'all';
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Sales'),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(48),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Row(
+              children: [
+                _FilterChip(
+                  label: 'All',
+                  value: 'all',
+                  current: _filter,
+                  onTap: (v) => setState(() => _filter = v),
+                ),
+                const SizedBox(width: 8),
+                _FilterChip(
+                  label: 'Cash',
+                  value: 'cash',
+                  current: _filter,
+                  onTap: (v) => setState(() => _filter = v),
+                ),
+                const SizedBox(width: 8),
+                _FilterChip(
+                  label: 'Debt',
+                  value: 'debt',
+                  current: _filter,
+                  onTap: (v) => setState(() => _filter = v),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      body: Consumer<SaleProvider>(
+        builder: (context, provider, _) {
+          if (provider.loading) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final sales = _filter == 'all'
+              ? provider.sales
+              : provider.sales
+                  .where((s) => s.paymentType == _filter)
+                  .toList();
+
+          if (sales.isEmpty) {
+            return EmptyState(
+              icon: Icons.receipt_long_outlined,
+              title: 'No sales yet',
+              subtitle: 'Tap + to record your first sale',
+              actionLabel: 'New Sale',
+              onAction: () => _openCreate(context),
+            );
+          }
+
+          return RefreshIndicator(
+            onRefresh: () => provider.load(),
+            child: ListView.separated(
+              padding: const EdgeInsets.all(16),
+              itemCount: sales.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 4),
+              itemBuilder: (ctx, i) => _SaleTile(
+                sale: sales[i],
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => SaleDetailScreen(saleId: sales[i].id!),
+                  ),
+                ),
+                onDelete: () => _deleteSale(context, sales[i]),
+              ),
+            ),
+          );
+        },
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _openCreate(context),
+        icon: const Icon(Icons.add),
+        label: const Text('New Sale'),
+      ),
+    );
+  }
+
+  void _openCreate(BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const CreateSaleScreen()),
+    ).then((_) => context.read<DashboardProvider>().load());
+  }
+
+  Future<void> _deleteSale(BuildContext context, Sale sale) async {
+    final confirmed = await showConfirmationDialog(
+      context,
+      title: 'Delete Sale',
+      message:
+          'Delete this sale? Stock will be restored${sale.isDebt ? ' and the debt record removed' : ''}.',
+      confirmLabel: 'Delete',
+      isDestructive: true,
+    );
+    if (!confirmed || !context.mounted) return;
+
+    final prodProvider = context.read<ProductProvider>();
+    final ok = await context.read<SaleProvider>().deleteSale(
+          sale.id!,
+          onStockChange: (productId, delta) {
+            final idx = prodProvider.products
+                .indexWhere((p) => p.id == productId);
+            if (idx != -1) {
+              final p = prodProvider.products[idx];
+              prodProvider.updateProduct(
+                p.copyWith(quantityInPieces: p.quantityInPieces + delta),
+              );
+            }
+          },
+        );
+    if (ok && context.mounted) {
+      context.read<ReceivableProvider>().load();
+      context.read<DashboardProvider>().load();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Sale deleted')),
+      );
+    }
+  }
+}
+
+class _FilterChip extends StatelessWidget {
+  final String label;
+  final String value;
+  final String current;
+  final ValueChanged<String> onTap;
+
+  const _FilterChip({
+    required this.label,
+    required this.value,
+    required this.current,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = current == value;
+    return GestureDetector(
+      onTap: () => onTap(value),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppTheme.primaryColor
+              : Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: selected
+                ? AppTheme.primaryColor
+                : Colors.grey.shade300,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? Colors.white : Colors.grey.shade700,
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SaleTile extends StatelessWidget {
+  final Sale sale;
+  final VoidCallback onTap;
+  final VoidCallback onDelete;
+
+  const _SaleTile({
+    required this.sale,
+    required this.onTap,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: ListTile(
+        onTap: onTap,
+        leading: CircleAvatar(
+          backgroundColor: sale.isCash
+              ? AppTheme.cashColor.withOpacity(0.12)
+              : AppTheme.debtColor.withOpacity(0.12),
+          child: Icon(
+            sale.isCash ? Icons.payments_outlined : Icons.credit_card_outlined,
+            color: sale.isCash ? AppTheme.cashColor : AppTheme.debtColor,
+            size: 20,
+          ),
+        ),
+        title: Text(
+          sale.customerName?.isNotEmpty == true
+              ? sale.customerName!
+              : 'Walk-in',
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+        subtitle: Text(formatDate(sale.date)),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  formatCurrency(sale.totalAmount),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: sale.isCash
+                        ? AppTheme.cashColor.withOpacity(0.1)
+                        : AppTheme.debtColor.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    sale.isCash ? 'Cash' : 'Debt',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: sale.isCash
+                          ? AppTheme.cashColor
+                          : AppTheme.debtColor,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.more_vert, size: 18),
+              itemBuilder: (_) => [
+                const PopupMenuItem(
+                    value: 'view', child: Text('View Details')),
+                const PopupMenuItem(
+                    value: 'delete', child: Text('Delete')),
+              ],
+              onSelected: (v) {
+                if (v == 'view') onTap();
+                if (v == 'delete') onDelete();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

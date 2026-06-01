@@ -1,0 +1,563 @@
+import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../../core/database/database_helper.dart';
+import '../../../core/providers/expense_provider.dart';
+import '../../../core/providers/sale_provider.dart';
+import '../../../core/utils/formatters.dart';
+import '../../../ui/theme/app_theme.dart';
+import '../../widgets/section_header.dart';
+import '../../widgets/stat_card.dart';
+import 'forecasting_screen.dart';
+
+enum _Period { daily, weekly, monthly }
+
+class ReportsScreen extends StatefulWidget {
+  const ReportsScreen({super.key});
+
+  @override
+  State<ReportsScreen> createState() => _ReportsScreenState();
+}
+
+class _ReportsScreenState extends State<ReportsScreen> {
+  _Period _period = _Period.monthly;
+  bool _loading = false;
+  List<Map<String, dynamic>> _monthlyData = [];
+  List<Map<String, dynamic>> _topProducts = [];
+  List<Map<String, dynamic>> _expensesByCategory = [];
+  double _revenue = 0, _expenses = 0, _cogs = 0, _profit = 0;
+  double _cashRev = 0, _debtRev = 0;
+
+  final _db = DatabaseHelper();
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  DateTimeRange _range() {
+    final now = DateTime.now();
+    switch (_period) {
+      case _Period.daily:
+        final d = DateTime(now.year, now.month, now.day);
+        return DateTimeRange(start: d, end: d.add(const Duration(days: 1)));
+      case _Period.weekly:
+        final weekStart =
+            now.subtract(Duration(days: now.weekday - 1));
+        final d = DateTime(weekStart.year, weekStart.month, weekStart.day);
+        return DateTimeRange(start: d, end: d.add(const Duration(days: 7)));
+      case _Period.monthly:
+        return DateTimeRange(
+          start: DateTime(now.year, now.month, 1),
+          end: DateTime(now.year, now.month + 1, 1),
+        );
+    }
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    final r = _range();
+    final results = await Future.wait([
+      _db.getSalesTotalsForPeriod(r.start, r.end),
+      _db.getExpensesTotalForPeriod(r.start, r.end),
+      _db.getCostOfGoodsSoldForPeriod(r.start, r.end),
+      _db.getMonthlyMetrics(12),
+      _db.getTopProducts(8),
+      _db.getExpensesByCategory(r.start, r.end),
+    ]);
+
+    final totals = results[0] as Map<String, double>;
+    final expTotal = results[1] as double;
+    final cogsTotal = results[2] as double;
+    final monthly = results[3] as List<Map<String, dynamic>>;
+    final top = results[4] as List<Map<String, dynamic>>;
+    final cats = results[5] as List<Map<String, dynamic>>;
+
+    if (mounted) {
+      setState(() {
+        _revenue = totals['total'] ?? 0;
+        _cashRev = totals['cash'] ?? 0;
+        _debtRev = totals['debt'] ?? 0;
+        _expenses = expTotal;
+        _cogs = cogsTotal;
+        _profit = _revenue - _expenses - _cogs;
+        _monthlyData = monthly;
+        _topProducts = top;
+        _expensesByCategory = cats;
+        _loading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Reports'),
+        actions: [
+          TextButton.icon(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const ForecastingScreen()),
+            ),
+            icon: const Icon(Icons.auto_graph, color: Colors.white),
+            label: const Text('Forecast',
+                style: TextStyle(color: Colors.white)),
+          ),
+        ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(48),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Row(
+              children: [
+                _PeriodChip(
+                  label: 'Today',
+                  value: _Period.daily,
+                  current: _period,
+                  onTap: (v) {
+                    setState(() => _period = v);
+                    _load();
+                  },
+                ),
+                const SizedBox(width: 8),
+                _PeriodChip(
+                  label: 'This Week',
+                  value: _Period.weekly,
+                  current: _period,
+                  onTap: (v) {
+                    setState(() => _period = v);
+                    _load();
+                  },
+                ),
+                const SizedBox(width: 8),
+                _PeriodChip(
+                  label: 'This Month',
+                  value: _Period.monthly,
+                  current: _period,
+                  onTap: (v) {
+                    setState(() => _period = v);
+                    _load();
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : RefreshIndicator(
+              onRefresh: _load,
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  // Period summary
+                  Row(
+                    children: [
+                      Expanded(
+                        child: StatCard(
+                          title: 'Revenue',
+                          value: formatCurrencyCompact(_revenue),
+                          icon: Icons.trending_up,
+                          color: AppTheme.secondaryColor,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: StatCard(
+                          title: 'Net Profit',
+                          value: formatCurrencyCompact(_profit),
+                          icon: Icons.account_balance,
+                          color: _profit >= 0
+                              ? AppTheme.successColor
+                              : AppTheme.errorColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: StatCard(
+                          title: 'Expenses',
+                          value: formatCurrencyCompact(_expenses),
+                          icon: Icons.money_off_outlined,
+                          color: AppTheme.warningColor,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: StatCard(
+                          title: 'COGS',
+                          value: formatCurrencyCompact(_cogs),
+                          icon: Icons.inventory_outlined,
+                          color: AppTheme.primaryColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: StatCard(
+                          title: 'Cash',
+                          value: formatCurrencyCompact(_cashRev),
+                          icon: Icons.payments_outlined,
+                          color: AppTheme.cashColor,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: StatCard(
+                          title: 'Credit',
+                          value: formatCurrencyCompact(_debtRev),
+                          icon: Icons.credit_card_outlined,
+                          color: AppTheme.debtColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+
+                  // Revenue trend chart
+                  if (_monthlyData.isNotEmpty) ...[
+                    SectionHeader(title: 'MONTHLY TREND (LAST 12 MONTHS)'),
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: SizedBox(
+                          height: 200,
+                          child: _buildRevenueChart(),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        _Legend(color: AppTheme.secondaryColor, label: 'Revenue'),
+                        const SizedBox(width: 16),
+                        _Legend(
+                            color: AppTheme.primaryColor, label: 'Expenses+COGS'),
+                        const SizedBox(width: 16),
+                        _Legend(
+                            color: AppTheme.cashColor, label: 'Profit'),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                  ],
+
+                  // Expense breakdown
+                  if (_expensesByCategory.isNotEmpty) ...[
+                    SectionHeader(title: 'EXPENSE BREAKDOWN'),
+                    Card(
+                      child: Column(
+                        children: _expensesByCategory
+                            .asMap()
+                            .entries
+                            .map((entry) {
+                          final i = entry.key;
+                          final cat = entry.value;
+                          final total =
+                              (cat['total'] as num).toDouble();
+                          final maxExpense =
+                              (_expensesByCategory.first['total'] as num)
+                                  .toDouble();
+                          return Column(
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 16, vertical: 8),
+                                child: Column(
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                            child: Text(
+                                                cat['category']
+                                                    as String,
+                                                style: const TextStyle(
+                                                    fontWeight:
+                                                        FontWeight.w500))),
+                                        Text(
+                                          formatCurrency(total),
+                                          style: const TextStyle(
+                                              fontWeight:
+                                                  FontWeight.bold),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 4),
+                                    LinearProgressIndicator(
+                                      value: maxExpense > 0
+                                          ? total / maxExpense
+                                          : 0,
+                                      backgroundColor:
+                                          Colors.grey.shade100,
+                                      valueColor:
+                                          AlwaysStoppedAnimation<Color>(
+                                        Colors.primaries[
+                                            i % Colors.primaries.length],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (i < _expensesByCategory.length - 1)
+                                const Divider(height: 1),
+                            ],
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                  ],
+
+                  // Top products
+                  if (_topProducts.isNotEmpty) ...[
+                    SectionHeader(title: 'TOP PRODUCTS (ALL TIME)'),
+                    Card(
+                      child: Column(
+                        children: _topProducts
+                            .asMap()
+                            .entries
+                            .map((entry) {
+                          final i = entry.key;
+                          final p = entry.value;
+                          return Column(
+                            children: [
+                              ListTile(
+                                leading: CircleAvatar(
+                                  backgroundColor: AppTheme.primaryColor
+                                      .withOpacity(0.1),
+                                  child: Text(
+                                    '${i + 1}',
+                                    style: const TextStyle(
+                                      color: AppTheme.primaryColor,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                                title: Text(p['name'] as String),
+                                subtitle: Text(
+                                    '${p['total_qty']} pcs  ·  Profit: ${formatCurrencyCompact((p['total_profit'] as num).toDouble())}'),
+                                trailing: Text(
+                                  formatCurrencyCompact(
+                                      (p['total_revenue'] as num)
+                                          .toDouble()),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: AppTheme.secondaryColor,
+                                  ),
+                                ),
+                              ),
+                              if (i < _topProducts.length - 1)
+                                const Divider(height: 1),
+                            ],
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 80),
+                ],
+              ),
+            ),
+    );
+  }
+
+  Widget _buildRevenueChart() {
+    if (_monthlyData.isEmpty) return const SizedBox.shrink();
+
+    final data = _monthlyData;
+    final maxY = data.fold<double>(
+      0,
+      (m, d) => [
+        m,
+        (d['revenue'] as num).toDouble(),
+        (d['expenses'] as num).toDouble() + (d['cogs'] as num).toDouble(),
+      ].reduce((a, b) => a > b ? a : b),
+    );
+
+    return LineChart(
+      LineChartData(
+        gridData: FlGridData(
+          show: true,
+          drawVerticalLine: false,
+          getDrawingHorizontalLine: (_) => FlLine(
+            color: Colors.grey.shade100,
+            strokeWidth: 1,
+          ),
+        ),
+        titlesData: FlTitlesData(
+          leftTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              reservedSize: 50,
+              getTitlesWidget: (val, meta) {
+                if (val == meta.max || val == meta.min) {
+                  return Text(
+                    formatCurrencyCompact(val),
+                    style: const TextStyle(fontSize: 9),
+                  );
+                }
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+          bottomTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              reservedSize: 24,
+              getTitlesWidget: (val, meta) {
+                final idx = val.toInt();
+                if (idx < 0 || idx >= data.length) {
+                  return const SizedBox.shrink();
+                }
+                final month = data[idx]['month'] as String;
+                return Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    month.substring(5),
+                    style: const TextStyle(fontSize: 9),
+                  ),
+                );
+              },
+            ),
+          ),
+          topTitles: const AxisTitles(
+              sideTitles: SideTitles(showTitles: false)),
+          rightTitles: const AxisTitles(
+              sideTitles: SideTitles(showTitles: false)),
+        ),
+        borderData: FlBorderData(show: false),
+        minX: 0,
+        maxX: (data.length - 1).toDouble(),
+        minY: 0,
+        maxY: maxY * 1.1,
+        lineBarsData: [
+          // Revenue
+          LineChartBarData(
+            spots: data
+                .asMap()
+                .entries
+                .map((e) => FlSpot(
+                      e.key.toDouble(),
+                      (e.value['revenue'] as num).toDouble(),
+                    ))
+                .toList(),
+            isCurved: true,
+            color: AppTheme.secondaryColor,
+            barWidth: 2.5,
+            dotData: const FlDotData(show: false),
+            belowBarData: BarAreaData(
+              show: true,
+              color: AppTheme.secondaryColor.withOpacity(0.06),
+            ),
+          ),
+          // Expenses + COGS
+          LineChartBarData(
+            spots: data
+                .asMap()
+                .entries
+                .map((e) => FlSpot(
+                      e.key.toDouble(),
+                      (e.value['expenses'] as num).toDouble() +
+                          (e.value['cogs'] as num).toDouble(),
+                    ))
+                .toList(),
+            isCurved: true,
+            color: AppTheme.primaryColor,
+            barWidth: 2.5,
+            dotData: const FlDotData(show: false),
+          ),
+          // Profit
+          LineChartBarData(
+            spots: data
+                .asMap()
+                .entries
+                .map((e) => FlSpot(
+                      e.key.toDouble(),
+                      ((e.value['profit'] as num).toDouble())
+                          .clamp(0, double.infinity),
+                    ))
+                .toList(),
+            isCurved: true,
+            color: AppTheme.cashColor,
+            barWidth: 2,
+            dashArray: [4, 4],
+            dotData: const FlDotData(show: false),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PeriodChip extends StatelessWidget {
+  final String label;
+  final _Period value;
+  final _Period current;
+  final ValueChanged<_Period> onTap;
+
+  const _PeriodChip({
+    required this.label,
+    required this.value,
+    required this.current,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = current == value;
+    return GestureDetector(
+      onTap: () => onTap(value),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? Colors.white : Colors.transparent,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: selected ? Colors.white : Colors.white54,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? AppTheme.primaryColor : Colors.white,
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Legend extends StatelessWidget {
+  final Color color;
+  final String label;
+
+  const _Legend({required this.color, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 12,
+          height: 3,
+          color: color,
+        ),
+        const SizedBox(width: 4),
+        Text(label, style: const TextStyle(fontSize: 10)),
+      ],
+    );
+  }
+}

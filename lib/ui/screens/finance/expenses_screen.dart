@@ -1,0 +1,167 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../../core/models/expense.dart';
+import '../../../core/providers/expense_provider.dart';
+import '../../../core/providers/dashboard_provider.dart';
+import '../../../core/utils/formatters.dart';
+import '../../../ui/theme/app_theme.dart';
+import '../../widgets/empty_state.dart';
+import '../../widgets/confirmation_dialog.dart';
+import '../expenses/expense_form_screen.dart';
+
+class ExpensesScreen extends StatelessWidget {
+  const ExpensesScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Consumer<ExpenseProvider>(
+      builder: (context, provider, _) {
+        if (provider.loading) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final expenses = provider.expenses;
+
+        return Scaffold(
+          body: expenses.isEmpty
+              ? EmptyState(
+                  icon: Icons.receipt_outlined,
+                  title: 'No expenses recorded',
+                  subtitle: 'Track your business expenses here',
+                  actionLabel: 'Add Expense',
+                  onAction: () => _openForm(context, null),
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: expenses.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 4),
+                  itemBuilder: (ctx, i) => _ExpenseTile(
+                    expense: expenses[i],
+                    onEdit: () => _openForm(context, expenses[i]),
+                    onDelete: () => _delete(context, expenses[i], provider),
+                  ),
+                ),
+          floatingActionButton: FloatingActionButton(
+            heroTag: 'expense_fab',
+            onPressed: () => _openForm(context, null),
+            child: const Icon(Icons.add),
+          ),
+        );
+      },
+    );
+  }
+
+  void _openForm(BuildContext context, Expense? expense) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ExpenseFormScreen(expense: expense),
+      ),
+    ).then((_) => context.read<DashboardProvider>().load());
+  }
+
+  Future<void> _delete(
+      BuildContext context, Expense expense, ExpenseProvider provider) async {
+    final confirmed = await showConfirmationDialog(
+      context,
+      title: 'Delete Expense',
+      message:
+          'Delete this expense of ${formatCurrency(expense.amount)}?',
+      confirmLabel: 'Delete',
+      isDestructive: true,
+    );
+    if (confirmed) {
+      await provider.deleteExpense(expense.id!);
+      if (context.mounted) context.read<DashboardProvider>().load();
+    }
+  }
+}
+
+class _ExpenseTile extends StatelessWidget {
+  final Expense expense;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  const _ExpenseTile({
+    required this.expense,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: ListTile(
+        leading: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: AppTheme.warningColor.withOpacity(0.1),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(
+            _categoryIcon(expense.category),
+            color: AppTheme.warningColor,
+            size: 20,
+          ),
+        ),
+        title: Text(
+          expense.category,
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+        subtitle: Text(
+          '${formatDate(expense.date)}  ·  ${capitalize(expense.type)}'
+          '${expense.note != null ? '  ·  ${expense.note}' : ''}',
+          style: const TextStyle(fontSize: 11),
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              formatCurrency(expense.amount),
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 14,
+              ),
+            ),
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.more_vert, size: 18),
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                const PopupMenuItem(
+                    value: 'delete',
+                    child: Text('Delete',
+                        style: TextStyle(color: Colors.red))),
+              ],
+              onSelected: (v) {
+                if (v == 'edit') onEdit();
+                if (v == 'delete') onDelete();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static IconData _categoryIcon(String category) {
+    switch (category.toLowerCase()) {
+      case 'rent':
+        return Icons.home_outlined;
+      case 'electricity':
+        return Icons.electric_bolt_outlined;
+      case 'wages':
+        return Icons.people_outlined;
+      case 'transport':
+        return Icons.local_shipping_outlined;
+      case 'fuel':
+        return Icons.local_gas_station_outlined;
+      case 'maintenance':
+        return Icons.build_outlined;
+      case 'taxes':
+        return Icons.account_balance_outlined;
+      default:
+        return Icons.receipt_outlined;
+    }
+  }
+}

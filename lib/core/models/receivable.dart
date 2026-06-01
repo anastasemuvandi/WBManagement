@@ -1,0 +1,70 @@
+class Receivable {
+  final int? id;
+  final int? saleId;
+  final String debtorName;
+  final double originalAmount;
+  final double amountPaid;
+  final double balance;
+  final String status;
+  final DateTime date;
+
+  const Receivable({
+    this.id,
+    this.saleId,
+    required this.debtorName,
+    required this.originalAmount,
+    required this.amountPaid,
+    required this.balance,
+    required this.status,
+    required this.date,
+  });
+
+  bool get isOpen => status == 'open';
+  bool get isPartial => status == 'partial';
+  bool get isPaid => status == 'paid';
+  double get paymentPercentage =>
+      originalAmount > 0 ? (amountPaid / originalAmount * 100) : 0;
+
+  Receivable copyWith({
+    int? id,
+    int? saleId,
+    String? debtorName,
+    double? originalAmount,
+    double? amountPaid,
+    double? balance,
+    String? status,
+    DateTime? date,
+  }) =>
+      Receivable(
+        id: id ?? this.id,
+        saleId: saleId ?? this.saleId,
+        debtorName: debtorName ?? this.debtorName,
+        originalAmount: originalAmount ?? this.originalAmount,
+        amountPaid: amountPaid ?? this.amountPaid,
+        balance: balance ?? this.balance,
+        status: status ?? this.status,
+        date: date ?? this.date,
+      );
+
+  factory Receivable.fromMap(Map<String, dynamic> map) => Receivable(
+        id: map['id'] as int?,
+        saleId: map['sale_id'] as int?,
+        debtorName: map['debtor_name'] as String,
+        originalAmount: (map['original_amount'] as num).toDouble(),
+        amountPaid: (map['amount_paid'] as num).toDouble(),
+        balance: (map['balance'] as num).toDouble(),
+        status: map['status'] as String,
+        date: DateTime.parse(map['date'] as String),
+      );
+
+  Map<String, dynamic> toMap() => {
+        if (id != null) 'id': id,
+        'sale_id': saleId,
+        'debtor_name': debtorName,
+        'original_amount': originalAmount,
+        'amount_paid': amountPaid,
+        'balance': balance,
+        'status': status,
+        'date': date.toIso8601String(),
+      };
+}

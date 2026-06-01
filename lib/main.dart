@@ -1,0 +1,28 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'core/providers/product_provider.dart';
+import 'core/providers/sale_provider.dart';
+import 'core/providers/expense_provider.dart';
+import 'core/providers/receivable_provider.dart';
+import 'core/providers/payable_provider.dart';
+import 'core/providers/asset_provider.dart';
+import 'core/providers/dashboard_provider.dart';
+import 'app.dart';
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => ProductProvider()),
+        ChangeNotifierProvider(create: (_) => SaleProvider()),
+        ChangeNotifierProvider(create: (_) => ExpenseProvider()),
+        ChangeNotifierProvider(create: (_) => ReceivableProvider()),
+        ChangeNotifierProvider(create: (_) => PayableProvider()),
+        ChangeNotifierProvider(create: (_) => AssetProvider()),
+        ChangeNotifierProvider(create: (_) => DashboardProvider()),
+      ],
+      child: const WBManagementApp(),
+    ),
+  );
+}

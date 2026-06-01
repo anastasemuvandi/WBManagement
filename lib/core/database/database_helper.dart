@@ -1,0 +1,695 @@
+import 'package:sqflite/sqflite.dart';
+import 'package:path/path.dart';
+import '../constants.dart';
+import '../models/product.dart';
+import '../models/sale.dart';
+import '../models/sale_item.dart';
+import '../models/stock_entry.dart';
+import '../models/expense.dart';
+import '../models/receivable.dart';
+import '../models/receivable_payment.dart';
+import '../models/payable.dart';
+import '../models/payable_payment.dart';
+import '../models/asset.dart';
+
+class DatabaseHelper {
+  static final DatabaseHelper _instance = DatabaseHelper._internal();
+  static Database? _database;
+
+  factory DatabaseHelper() => _instance;
+  DatabaseHelper._internal();
+
+  Future<Database> get database async {
+    _database ??= await _initDatabase();
+    return _database!;
+  }
+
+  Future<Database> _initDatabase() async {
+    final dbPath = await getDatabasesPath();
+    final path = join(dbPath, kDbName);
+    return openDatabase(
+      path,
+      version: kDbVersion,
+      onCreate: _createTables,
+    );
+  }
+
+  Future<void> _createTables(Database db, int version) async {
+    await db.execute('''
+      CREATE TABLE products (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        description TEXT,
+        default_purchase_price REAL NOT NULL DEFAULT 0,
+        default_selling_price REAL NOT NULL DEFAULT 0,
+        quantity_in_pieces INTEGER NOT NULL DEFAULT 0,
+        low_stock_threshold INTEGER NOT NULL DEFAULT 10,
+        status TEXT NOT NULL DEFAULT 'active'
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE sales (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        date TEXT NOT NULL,
+        customer_name TEXT,
+        payment_type TEXT NOT NULL DEFAULT 'cash',
+        total_amount REAL NOT NULL DEFAULT 0,
+        notes TEXT
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE sale_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sale_id INTEGER NOT NULL,
+        product_id INTEGER NOT NULL,
+        product_name TEXT NOT NULL DEFAULT '',
+        quantity INTEGER NOT NULL,
+        unit_price REAL NOT NULL,
+        line_total REAL NOT NULL,
+        FOREIGN KEY (sale_id) REFERENCES sales(id),
+        FOREIGN KEY (product_id) REFERENCES products(id)
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE stock_entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        product_id INTEGER NOT NULL,
+        product_name TEXT NOT NULL DEFAULT '',
+        date TEXT NOT NULL,
+        quantity INTEGER NOT NULL,
+        purchase_price REAL NOT NULL,
+        total_cost REAL NOT NULL,
+        FOREIGN KEY (product_id) REFERENCES products(id)
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE expenses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        date TEXT NOT NULL,
+        category TEXT NOT NULL,
+        type TEXT NOT NULL DEFAULT 'operating',
+        amount REAL NOT NULL,
+        note TEXT
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE receivables (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sale_id INTEGER,
+        debtor_name TEXT NOT NULL,
+        original_amount REAL NOT NULL,
+        amount_paid REAL NOT NULL DEFAULT 0,
+        balance REAL NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open',
+        date TEXT NOT NULL,
+        FOREIGN KEY (sale_id) REFERENCES sales(id)
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE receivable_payments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        receivable_id INTEGER NOT NULL,
+        date TEXT NOT NULL,
+        amount REAL NOT NULL,
+        FOREIGN KEY (receivable_id) REFERENCES receivables(id)
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE payables (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        creditor_name TEXT NOT NULL,
+        description TEXT,
+        original_amount REAL NOT NULL,
+        amount_paid REAL NOT NULL DEFAULT 0,
+        balance REAL NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open',
+        date_incurred TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE payable_payments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        payable_id INTEGER NOT NULL,
+        date TEXT NOT NULL,
+        amount REAL NOT NULL,
+        FOREIGN KEY (payable_id) REFERENCES payables(id)
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE assets (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        category TEXT NOT NULL,
+        purchase_date TEXT NOT NULL,
+        purchase_cost REAL NOT NULL,
+        current_value REAL NOT NULL,
+        depreciation_rate REAL,
+        status TEXT NOT NULL DEFAULT 'active',
+        note TEXT
+      )
+    ''');
+  }
+
+  // ─── Products ───────────────────────────────────────────────────────────────
+
+  Future<int> insertProduct(Product product) async {
+    final db = await database;
+    return db.insert('products', product.toMap());
+  }
+
+  Future<List<Product>> getProducts({bool activeOnly = false}) async {
+    final db = await database;
+    final rows = await db.query(
+      'products',
+      where: activeOnly ? 'status = ?' : null,
+      whereArgs: activeOnly ? ['active'] : null,
+      orderBy: 'name ASC',
+    );
+    return rows.map(Product.fromMap).toList();
+  }
+
+  Future<Product?> getProduct(int id) async {
+    final db = await database;
+    final rows =
+        await db.query('products', where: 'id = ?', whereArgs: [id], limit: 1);
+    return rows.isNotEmpty ? Product.fromMap(rows.first) : null;
+  }
+
+  Future<int> updateProduct(Product product) async {
+    final db = await database;
+    return db.update(
+      'products',
+      product.toMap(),
+      where: 'id = ?',
+      whereArgs: [product.id],
+    );
+  }
+
+  Future<void> adjustProductStock(int productId, int delta) async {
+    final db = await database;
+    await db.rawUpdate(
+      'UPDATE products SET quantity_in_pieces = quantity_in_pieces + ? WHERE id = ?',
+      [delta, productId],
+    );
+  }
+
+  Future<int> deleteProduct(int id) async {
+    final db = await database;
+    return db.delete('products', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ─── Sales ───────────────────────────────────────────────────────────────────
+
+  Future<int> insertSale(Sale sale) async {
+    final db = await database;
+    return db.insert('sales', sale.toMap());
+  }
+
+  Future<List<Sale>> getSales({DateTime? from, DateTime? to}) async {
+    final db = await database;
+    String? where;
+    List<Object?>? args;
+    if (from != null && to != null) {
+      where = 'date >= ? AND date <= ?';
+      args = [from.toIso8601String(), to.toIso8601String()];
+    } else if (from != null) {
+      where = 'date >= ?';
+      args = [from.toIso8601String()];
+    }
+    final rows = await db.query(
+      'sales',
+      where: where,
+      whereArgs: args,
+      orderBy: 'date DESC',
+    );
+    return rows.map(Sale.fromMap).toList();
+  }
+
+  Future<Sale?> getSale(int id) async {
+    final db = await database;
+    final rows =
+        await db.query('sales', where: 'id = ?', whereArgs: [id], limit: 1);
+    return rows.isNotEmpty ? Sale.fromMap(rows.first) : null;
+  }
+
+  Future<int> deleteSale(int id) async {
+    final db = await database;
+    return db.delete('sales', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ─── Sale Items ──────────────────────────────────────────────────────────────
+
+  Future<int> insertSaleItem(SaleItem item) async {
+    final db = await database;
+    return db.insert('sale_items', item.toMap());
+  }
+
+  Future<List<SaleItem>> getSaleItems(int saleId) async {
+    final db = await database;
+    final rows = await db.query(
+      'sale_items',
+      where: 'sale_id = ?',
+      whereArgs: [saleId],
+    );
+    return rows.map(SaleItem.fromMap).toList();
+  }
+
+  Future<void> deleteSaleItems(int saleId) async {
+    final db = await database;
+    await db.delete('sale_items', where: 'sale_id = ?', whereArgs: [saleId]);
+  }
+
+  // ─── Stock Entries ───────────────────────────────────────────────────────────
+
+  Future<int> insertStockEntry(StockEntry entry) async {
+    final db = await database;
+    return db.insert('stock_entries', entry.toMap());
+  }
+
+  Future<List<StockEntry>> getStockEntries({int? productId}) async {
+    final db = await database;
+    final rows = await db.query(
+      'stock_entries',
+      where: productId != null ? 'product_id = ?' : null,
+      whereArgs: productId != null ? [productId] : null,
+      orderBy: 'date DESC',
+    );
+    return rows.map(StockEntry.fromMap).toList();
+  }
+
+  // ─── Expenses ────────────────────────────────────────────────────────────────
+
+  Future<int> insertExpense(Expense expense) async {
+    final db = await database;
+    return db.insert('expenses', expense.toMap());
+  }
+
+  Future<List<Expense>> getExpenses({DateTime? from, DateTime? to}) async {
+    final db = await database;
+    String? where;
+    List<Object?>? args;
+    if (from != null && to != null) {
+      where = 'date >= ? AND date <= ?';
+      args = [from.toIso8601String(), to.toIso8601String()];
+    }
+    final rows = await db.query(
+      'expenses',
+      where: where,
+      whereArgs: args,
+      orderBy: 'date DESC',
+    );
+    return rows.map(Expense.fromMap).toList();
+  }
+
+  Future<int> updateExpense(Expense expense) async {
+    final db = await database;
+    return db.update(
+      'expenses',
+      expense.toMap(),
+      where: 'id = ?',
+      whereArgs: [expense.id],
+    );
+  }
+
+  Future<int> deleteExpense(int id) async {
+    final db = await database;
+    return db.delete('expenses', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ─── Receivables ─────────────────────────────────────────────────────────────
+
+  Future<int> insertReceivable(Receivable r) async {
+    final db = await database;
+    return db.insert('receivables', r.toMap());
+  }
+
+  Future<List<Receivable>> getReceivables({bool openOnly = false}) async {
+    final db = await database;
+    final rows = await db.query(
+      'receivables',
+      where: openOnly ? "status != 'paid'" : null,
+      orderBy: 'date DESC',
+    );
+    return rows.map(Receivable.fromMap).toList();
+  }
+
+  Future<Receivable?> getReceivable(int id) async {
+    final db = await database;
+    final rows = await db
+        .query('receivables', where: 'id = ?', whereArgs: [id], limit: 1);
+    return rows.isNotEmpty ? Receivable.fromMap(rows.first) : null;
+  }
+
+  Future<Receivable?> getReceivableBySaleId(int saleId) async {
+    final db = await database;
+    final rows = await db.query(
+      'receivables',
+      where: 'sale_id = ?',
+      whereArgs: [saleId],
+      limit: 1,
+    );
+    return rows.isNotEmpty ? Receivable.fromMap(rows.first) : null;
+  }
+
+  Future<int> updateReceivable(Receivable r) async {
+    final db = await database;
+    return db.update(
+      'receivables',
+      r.toMap(),
+      where: 'id = ?',
+      whereArgs: [r.id],
+    );
+  }
+
+  Future<void> deleteReceivableBySaleId(int saleId) async {
+    final db = await database;
+    await db.delete('receivables', where: 'sale_id = ?', whereArgs: [saleId]);
+  }
+
+  // ─── Receivable Payments ─────────────────────────────────────────────────────
+
+  Future<int> insertReceivablePayment(ReceivablePayment p) async {
+    final db = await database;
+    return db.insert('receivable_payments', p.toMap());
+  }
+
+  Future<List<ReceivablePayment>> getReceivablePayments(
+      int receivableId) async {
+    final db = await database;
+    final rows = await db.query(
+      'receivable_payments',
+      where: 'receivable_id = ?',
+      whereArgs: [receivableId],
+      orderBy: 'date DESC',
+    );
+    return rows.map(ReceivablePayment.fromMap).toList();
+  }
+
+  // ─── Payables ────────────────────────────────────────────────────────────────
+
+  Future<int> insertPayable(Payable p) async {
+    final db = await database;
+    return db.insert('payables', p.toMap());
+  }
+
+  Future<List<Payable>> getPayables({bool openOnly = false}) async {
+    final db = await database;
+    final rows = await db.query(
+      'payables',
+      where: openOnly ? "status != 'paid'" : null,
+      orderBy: 'date_incurred DESC',
+    );
+    return rows.map(Payable.fromMap).toList();
+  }
+
+  Future<Payable?> getPayable(int id) async {
+    final db = await database;
+    final rows = await db
+        .query('payables', where: 'id = ?', whereArgs: [id], limit: 1);
+    return rows.isNotEmpty ? Payable.fromMap(rows.first) : null;
+  }
+
+  Future<int> updatePayable(Payable p) async {
+    final db = await database;
+    return db.update(
+      'payables',
+      p.toMap(),
+      where: 'id = ?',
+      whereArgs: [p.id],
+    );
+  }
+
+  Future<int> deletePayable(int id) async {
+    final db = await database;
+    return db.delete('payables', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ─── Payable Payments ────────────────────────────────────────────────────────
+
+  Future<int> insertPayablePayment(PayablePayment p) async {
+    final db = await database;
+    return db.insert('payable_payments', p.toMap());
+  }
+
+  Future<List<PayablePayment>> getPayablePayments(int payableId) async {
+    final db = await database;
+    final rows = await db.query(
+      'payable_payments',
+      where: 'payable_id = ?',
+      whereArgs: [payableId],
+      orderBy: 'date DESC',
+    );
+    return rows.map(PayablePayment.fromMap).toList();
+  }
+
+  // ─── Assets ──────────────────────────────────────────────────────────────────
+
+  Future<int> insertAsset(Asset a) async {
+    final db = await database;
+    return db.insert('assets', a.toMap());
+  }
+
+  Future<List<Asset>> getAssets() async {
+    final db = await database;
+    final rows =
+        await db.query('assets', orderBy: 'purchase_date DESC');
+    return rows.map(Asset.fromMap).toList();
+  }
+
+  Future<Asset?> getAsset(int id) async {
+    final db = await database;
+    final rows =
+        await db.query('assets', where: 'id = ?', whereArgs: [id], limit: 1);
+    return rows.isNotEmpty ? Asset.fromMap(rows.first) : null;
+  }
+
+  Future<int> updateAsset(Asset a) async {
+    final db = await database;
+    return db.update('assets', a.toMap(), where: 'id = ?', whereArgs: [a.id]);
+  }
+
+  Future<int> deleteAsset(int id) async {
+    final db = await database;
+    return db.delete('assets', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ─── Analytics ───────────────────────────────────────────────────────────────
+
+  Future<Map<String, double>> getSalesTotalsForPeriod(
+      DateTime from, DateTime to) async {
+    final db = await database;
+    final result = await db.rawQuery('''
+      SELECT
+        SUM(total_amount) as total,
+        SUM(CASE WHEN payment_type = 'cash' THEN total_amount ELSE 0 END) as cash,
+        SUM(CASE WHEN payment_type = 'debt' THEN total_amount ELSE 0 END) as debt
+      FROM sales
+      WHERE date >= ? AND date <= ?
+    ''', [from.toIso8601String(), to.toIso8601String()]);
+
+    final row = result.first;
+    return {
+      'total': (row['total'] as num?)?.toDouble() ?? 0,
+      'cash': (row['cash'] as num?)?.toDouble() ?? 0,
+      'debt': (row['debt'] as num?)?.toDouble() ?? 0,
+    };
+  }
+
+  Future<double> getExpensesTotalForPeriod(DateTime from, DateTime to) async {
+    final db = await database;
+    final result = await db.rawQuery(
+      'SELECT SUM(amount) as total FROM expenses WHERE date >= ? AND date <= ?',
+      [from.toIso8601String(), to.toIso8601String()],
+    );
+    return (result.first['total'] as num?)?.toDouble() ?? 0;
+  }
+
+  Future<double> getCostOfGoodsSoldForPeriod(
+      DateTime from, DateTime to) async {
+    final db = await database;
+    final result = await db.rawQuery('''
+      SELECT SUM(si.quantity * p.default_purchase_price) as cogs
+      FROM sale_items si
+      JOIN sales s ON s.id = si.sale_id
+      JOIN products p ON p.id = si.product_id
+      WHERE s.date >= ? AND s.date <= ?
+    ''', [from.toIso8601String(), to.toIso8601String()]);
+    return (result.first['cogs'] as num?)?.toDouble() ?? 0;
+  }
+
+  Future<List<Map<String, dynamic>>> getMonthlyMetrics(int months) async {
+    final db = await database;
+    final cutoff = DateTime.now().subtract(Duration(days: months * 30));
+    final salesRows = await db.rawQuery('''
+      SELECT strftime('%Y-%m', date) as month,
+             SUM(total_amount) as revenue,
+             SUM(CASE WHEN payment_type = 'cash' THEN total_amount ELSE 0 END) as cash,
+             SUM(CASE WHEN payment_type = 'debt' THEN total_amount ELSE 0 END) as debt
+      FROM sales
+      WHERE date >= ?
+      GROUP BY month
+      ORDER BY month ASC
+    ''', [cutoff.toIso8601String()]);
+
+    final expenseRows = await db.rawQuery('''
+      SELECT strftime('%Y-%m', date) as month,
+             SUM(amount) as total_expenses
+      FROM expenses
+      WHERE date >= ?
+      GROUP BY month
+      ORDER BY month ASC
+    ''', [cutoff.toIso8601String()]);
+
+    final cogsRows = await db.rawQuery('''
+      SELECT strftime('%Y-%m', s.date) as month,
+             SUM(si.quantity * p.default_purchase_price) as cogs
+      FROM sale_items si
+      JOIN sales s ON s.id = si.sale_id
+      JOIN products p ON p.id = si.product_id
+      WHERE s.date >= ?
+      GROUP BY month
+      ORDER BY month ASC
+    ''', [cutoff.toIso8601String()]);
+
+    final expenseMap = {for (var r in expenseRows) r['month']: r};
+    final cogsMap = {for (var r in cogsRows) r['month']: r};
+
+    final allMonths = <String>{};
+    for (var r in salesRows) allMonths.add(r['month'] as String);
+    for (var r in expenseRows) allMonths.add(r['month'] as String);
+
+    final sorted = allMonths.toList()..sort();
+
+    return sorted.map((month) {
+      final s = salesRows.firstWhere(
+        (r) => r['month'] == month,
+        orElse: () => {'month': month, 'revenue': 0.0, 'cash': 0.0, 'debt': 0.0},
+      );
+      final e = expenseMap[month];
+      final c = cogsMap[month];
+      final revenue = (s['revenue'] as num?)?.toDouble() ?? 0;
+      final expenses = (e?['total_expenses'] as num?)?.toDouble() ?? 0;
+      final cogs = (c?['cogs'] as num?)?.toDouble() ?? 0;
+      return {
+        'month': month,
+        'revenue': revenue,
+        'cash': (s['cash'] as num?)?.toDouble() ?? 0,
+        'debt': (s['debt'] as num?)?.toDouble() ?? 0,
+        'expenses': expenses,
+        'cogs': cogs,
+        'profit': revenue - expenses - cogs,
+      };
+    }).toList();
+  }
+
+  Future<List<Map<String, dynamic>>> getTopProducts(int limit) async {
+    final db = await database;
+    return db.rawQuery('''
+      SELECT p.name,
+             SUM(si.quantity) as total_qty,
+             SUM(si.line_total) as total_revenue,
+             SUM(si.quantity * p.default_purchase_price) as total_cost,
+             SUM(si.line_total - si.quantity * p.default_purchase_price) as total_profit
+      FROM sale_items si
+      JOIN products p ON p.id = si.product_id
+      GROUP BY si.product_id
+      ORDER BY total_revenue DESC
+      LIMIT ?
+    ''', [limit]);
+  }
+
+  Future<int> getTodaySaleCount() async {
+    final db = await database;
+    final today = DateTime.now();
+    final start = DateTime(today.year, today.month, today.day);
+    final end = start.add(const Duration(days: 1));
+    final result = await db.rawQuery(
+      'SELECT COUNT(*) as cnt FROM sales WHERE date >= ? AND date < ?',
+      [start.toIso8601String(), end.toIso8601String()],
+    );
+    return (result.first['cnt'] as int?) ?? 0;
+  }
+
+  Future<double> getTotalReceivablesBalance() async {
+    final db = await database;
+    final result = await db.rawQuery(
+      "SELECT SUM(balance) as total FROM receivables WHERE status != 'paid'",
+    );
+    return (result.first['total'] as num?)?.toDouble() ?? 0;
+  }
+
+  Future<double> getTotalPayablesBalance() async {
+    final db = await database;
+    final result = await db.rawQuery(
+      "SELECT SUM(balance) as total FROM payables WHERE status != 'paid'",
+    );
+    return (result.first['total'] as num?)?.toDouble() ?? 0;
+  }
+
+  Future<double> getTotalStockValue() async {
+    final db = await database;
+    final result = await db.rawQuery(
+      "SELECT SUM(quantity_in_pieces * default_purchase_price) as val FROM products WHERE status = 'active'",
+    );
+    return (result.first['val'] as num?)?.toDouble() ?? 0;
+  }
+
+  Future<double> getTotalAssetValue() async {
+    final db = await database;
+    final result = await db.rawQuery(
+      "SELECT SUM(current_value) as val FROM assets WHERE status = 'active'",
+    );
+    return (result.first['val'] as num?)?.toDouble() ?? 0;
+  }
+
+  Future<List<Map<String, dynamic>>> getExpensesByCategory(
+      DateTime from, DateTime to) async {
+    final db = await database;
+    return db.rawQuery('''
+      SELECT category, SUM(amount) as total
+      FROM expenses
+      WHERE date >= ? AND date <= ?
+      GROUP BY category
+      ORDER BY total DESC
+    ''', [from.toIso8601String(), to.toIso8601String()]);
+  }
+
+  // ─── Clear All Data ──────────────────────────────────────────────────────────
+
+  Future<void> clearAllData() async {
+    final db = await database;
+    await db.transaction((txn) async {
+      for (final table in [
+        'payable_payments',
+        'receivable_payments',
+        'sale_items',
+        'stock_entries',
+        'sales',
+        'expenses',
+        'receivables',
+        'payables',
+        'assets',
+        'products',
+      ]) {
+        await txn.delete(table);
+      }
+    });
+  }
+
+  Future<void> close() async {
+    final db = _database;
+    if (db != null) {
+      await db.close();
+      _database = null;
+    }
+  }
+}
