@@ -94,8 +94,8 @@ class ForecastingEngine {
       List<double> data, int periods) {
     final n = data.length;
     if (n < 2) {
-      final last = n > 0 ? data.last : 0;
-      return List.filled(periods, last < 0 ? 0 : last);
+      final last = n > 0 ? data.last : 0.0;
+      return List.filled(periods, last < 0 ? 0.0 : last);
     }
 
     double sumX = 0, sumY = 0, sumXY = 0, sumX2 = 0;

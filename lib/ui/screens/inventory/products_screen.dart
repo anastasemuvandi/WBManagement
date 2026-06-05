@@ -44,6 +44,7 @@ class ProductsScreen extends StatelessWidget {
         },
       ),
       floatingActionButton: FloatingActionButton(
+        heroTag: 'products_fab',
         onPressed: () => _openForm(context, null),
         child: const Icon(Icons.add),
       ),

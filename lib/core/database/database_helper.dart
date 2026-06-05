@@ -11,6 +11,8 @@ import '../models/receivable_payment.dart';
 import '../models/payable.dart';
 import '../models/payable_payment.dart';
 import '../models/asset.dart';
+import '../models/cash_account.dart';
+import '../models/cash_transaction.dart';
 
 class DatabaseHelper {
   static final DatabaseHelper _instance = DatabaseHelper._internal();
@@ -31,6 +33,7 @@ class DatabaseHelper {
       path,
       version: kDbVersion,
       onCreate: _createTables,
+      onUpgrade: _onUpgrade,
     );
   }
 
@@ -157,6 +160,61 @@ class DatabaseHelper {
         note TEXT
       )
     ''');
+
+    await db.execute('''
+      CREATE TABLE cash_accounts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        type TEXT NOT NULL DEFAULT 'cash',
+        description TEXT,
+        balance REAL NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE cash_transactions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_id INTEGER NOT NULL,
+        date TEXT NOT NULL,
+        type TEXT NOT NULL,
+        amount REAL NOT NULL,
+        note TEXT,
+        FOREIGN KEY (account_id) REFERENCES cash_accounts(id)
+      )
+    ''');
+  }
+
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      await db.execute('''
+        ALTER TABLE receivables ADD COLUMN category TEXT NOT NULL DEFAULT 'sale'
+      ''');
+      await db.execute('''
+        ALTER TABLE receivables ADD COLUMN note TEXT
+      ''');
+      await db.execute('''
+        CREATE TABLE cash_accounts (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL,
+          type TEXT NOT NULL DEFAULT 'cash',
+          description TEXT,
+          balance REAL NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL
+        )
+      ''');
+      await db.execute('''
+        CREATE TABLE cash_transactions (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          account_id INTEGER NOT NULL,
+          date TEXT NOT NULL,
+          type TEXT NOT NULL,
+          amount REAL NOT NULL,
+          note TEXT,
+          FOREIGN KEY (account_id) REFERENCES cash_accounts(id)
+        )
+      ''');
+    }
   }
 
   // ─── Products ───────────────────────────────────────────────────────────────
@@ -663,12 +721,70 @@ class DatabaseHelper {
     ''', [from.toIso8601String(), to.toIso8601String()]);
   }
 
+  // ─── Cash Accounts ───────────────────────────────────────────────────────────
+
+  Future<int> insertCashAccount(CashAccount account) async {
+    final db = await database;
+    return db.insert('cash_accounts', account.toMap());
+  }
+
+  Future<List<CashAccount>> getCashAccounts() async {
+    final db = await database;
+    final rows = await db.query('cash_accounts', orderBy: 'created_at ASC');
+    return rows.map(CashAccount.fromMap).toList();
+  }
+
+  Future<int> updateCashAccount(CashAccount account) async {
+    final db = await database;
+    return db.update('cash_accounts', account.toMap(),
+        where: 'id = ?', whereArgs: [account.id]);
+  }
+
+  Future<int> deleteCashAccount(int id) async {
+    final db = await database;
+    await db.delete('cash_transactions', where: 'account_id = ?', whereArgs: [id]);
+    return db.delete('cash_accounts', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ─── Cash Transactions ────────────────────────────────────────────────────────
+
+  Future<int> insertCashTransaction(CashTransaction tx) async {
+    final db = await database;
+    return db.insert('cash_transactions', tx.toMap());
+  }
+
+  Future<List<CashTransaction>> getCashTransactions(int accountId) async {
+    final db = await database;
+    final rows = await db.query(
+      'cash_transactions',
+      where: 'account_id = ?',
+      whereArgs: [accountId],
+      orderBy: 'date DESC',
+    );
+    return rows.map(CashTransaction.fromMap).toList();
+  }
+
+  Future<int> deleteCashTransaction(int id) async {
+    final db = await database;
+    return db.delete('cash_transactions', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<double> getTotalCashBalance() async {
+    final db = await database;
+    final result = await db.rawQuery(
+      'SELECT SUM(balance) as total FROM cash_accounts',
+    );
+    return (result.first['total'] as num?)?.toDouble() ?? 0;
+  }
+
   // ─── Clear All Data ──────────────────────────────────────────────────────────
 
   Future<void> clearAllData() async {
     final db = await database;
     await db.transaction((txn) async {
       for (final table in [
+        'cash_transactions',
+        'cash_accounts',
         'payable_payments',
         'receivable_payments',
         'sale_items',

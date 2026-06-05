@@ -74,13 +74,14 @@ class ProductProvider extends ChangeNotifier {
     required int productId,
     required int quantity,
     required double purchasePrice,
+    DateTime? date,
   }) async {
     try {
       final product = _products.firstWhere((p) => p.id == productId);
       final entry = StockEntry(
         productId: productId,
         productName: product.name,
-        date: DateTime.now(),
+        date: date ?? DateTime.now(),
         quantity: quantity,
         purchasePrice: purchasePrice,
         totalCost: quantity * purchasePrice,

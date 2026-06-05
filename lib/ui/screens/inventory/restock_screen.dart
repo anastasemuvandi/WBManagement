@@ -20,6 +20,7 @@ class _RestockScreenState extends State<RestockScreen> {
   Product? _selectedProduct;
   final _qtyCtrl = TextEditingController();
   final _priceCtrl = TextEditingController();
+  DateTime _restockDate = DateTime.now();
   bool _saving = false;
 
   double get _total {
@@ -59,6 +60,7 @@ class _RestockScreenState extends State<RestockScreen> {
           productId: _selectedProduct!.id!,
           quantity: int.parse(_qtyCtrl.text),
           purchasePrice: double.parse(_priceCtrl.text),
+          date: _restockDate,
         );
 
     setState(() => _saving = false);
@@ -135,6 +137,26 @@ class _RestockScreenState extends State<RestockScreen> {
               ),
             ],
 
+            const SizedBox(height: 12),
+            InkWell(
+              onTap: () async {
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate: _restockDate,
+                  firstDate: DateTime(2000),
+                  lastDate: DateTime.now(),
+                );
+                if (picked != null) setState(() => _restockDate = picked);
+              },
+              borderRadius: BorderRadius.circular(8),
+              child: InputDecorator(
+                decoration: const InputDecoration(
+                  labelText: 'Restock Date',
+                  prefixIcon: Icon(Icons.calendar_today_outlined),
+                ),
+                child: Text(formatDate(_restockDate)),
+              ),
+            ),
             const SizedBox(height: 12),
             Row(
               children: [

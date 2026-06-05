@@ -100,6 +100,7 @@ class _SalesScreenState extends State<SalesScreen> {
         },
       ),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'sales_fab',
         onPressed: () => _openCreate(context),
         icon: const Icon(Icons.add),
         label: const Text('New Sale'),
@@ -227,8 +228,11 @@ class _SaleTile extends StatelessWidget {
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
         subtitle: Text(formatDate(sale.date)),
-        trailing: Row(
+        trailing: SizedBox(
+          width: 130,
+          child: Row(
           mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.end,
           children: [
             Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -277,6 +281,7 @@ class _SaleTile extends StatelessWidget {
               },
             ),
           ],
+          ),
         ),
       ),
     );

@@ -102,6 +102,7 @@ class AssetsScreen extends StatelessWidget {
         },
       ),
       floatingActionButton: FloatingActionButton(
+        heroTag: 'assets_fab',
         onPressed: () => _openForm(context, null),
         child: const Icon(Icons.add),
       ),
@@ -163,24 +164,29 @@ class _AssetTile extends StatelessWidget {
           '${asset.depreciationRate != null ? '  ·  ${asset.depreciationRate}%/yr' : ''}',
           style: const TextStyle(fontSize: 11),
         ),
-        trailing: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text(
-              formatCurrency(asset.currentValue),
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                color: AppTheme.secondaryColor,
-              ),
-            ),
-            if (asset.depreciationRate != null && asset.isActive)
+        trailing: SizedBox(
+          width: 110,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
               Text(
-                'Depr: ${formatCurrency(depreciated)}',
-                style: TextStyle(
-                    fontSize: 10, color: Colors.grey.shade500),
+                formatCurrency(asset.currentValue),
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: AppTheme.secondaryColor,
+                ),
               ),
-          ],
+              if (asset.depreciationRate != null && asset.isActive)
+                Text(
+                  'Depr: ${formatCurrency(depreciated)}',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 10, color: Colors.grey.shade500),
+                ),
+            ],
+          ),
         ),
         onLongPress: onEdit,
       ),

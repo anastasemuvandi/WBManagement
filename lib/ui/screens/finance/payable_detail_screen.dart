@@ -75,12 +75,8 @@ class _PayableDetailScreenState extends State<PayableDetailScreen> {
                 ),
                 autofocus: true,
               ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                    'Date: ${selectedDate.day}/${selectedDate.month}/${selectedDate.year}'),
-                trailing:
-                    const Icon(Icons.calendar_today_outlined, size: 16),
+              const SizedBox(height: 4),
+              InkWell(
                 onTap: () async {
                   final picked = await showDatePicker(
                     context: ctx,
@@ -88,10 +84,17 @@ class _PayableDetailScreenState extends State<PayableDetailScreen> {
                     firstDate: DateTime(2020),
                     lastDate: DateTime.now(),
                   );
-                  if (picked != null) {
-                    setDialogState(() => selectedDate = picked);
-                  }
+                  if (picked != null) setDialogState(() => selectedDate = picked);
                 },
+                borderRadius: BorderRadius.circular(8),
+                child: InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: 'Payment Date',
+                    prefixIcon: Icon(Icons.calendar_today_outlined),
+                    isDense: true,
+                  ),
+                  child: Text(formatDate(selectedDate)),
+                ),
               ),
             ],
           ),

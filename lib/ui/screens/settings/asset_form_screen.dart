@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../core/models/asset.dart';
 import '../../../core/providers/asset_provider.dart';
 import '../../../core/constants.dart';
+import '../../../core/utils/formatters.dart';
 
 class AssetFormScreen extends StatefulWidget {
   final Asset? asset;
@@ -119,12 +120,7 @@ class _AssetFormScreenState extends State<AssetFormScreen> {
             const SizedBox(height: 12),
 
             // Purchase date
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading:
-                  const Icon(Icons.calendar_today_outlined),
-              title: Text(
-                  'Purchase Date: ${_purchaseDate.day}/${_purchaseDate.month}/${_purchaseDate.year}'),
+            InkWell(
               onTap: () async {
                 final picked = await showDatePicker(
                   context: context,
@@ -132,14 +128,15 @@ class _AssetFormScreenState extends State<AssetFormScreen> {
                   firstDate: DateTime(2000),
                   lastDate: DateTime.now(),
                 );
-                if (picked != null) {
-                  setState(() => _purchaseDate = picked);
-                }
+                if (picked != null) setState(() => _purchaseDate = picked);
               },
-              trailing: const Icon(Icons.chevron_right),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-                side: BorderSide(color: Colors.grey.shade300),
+              borderRadius: BorderRadius.circular(8),
+              child: InputDecorator(
+                decoration: const InputDecoration(
+                  labelText: 'Purchase Date',
+                  prefixIcon: Icon(Icons.calendar_today_outlined),
+                ),
+                child: Text(formatDate(_purchaseDate)),
               ),
             ),
             const SizedBox(height: 12),

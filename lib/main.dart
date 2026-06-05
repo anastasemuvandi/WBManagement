@@ -1,5 +1,7 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'core/providers/product_provider.dart';
 import 'core/providers/sale_provider.dart';
 import 'core/providers/expense_provider.dart';
@@ -7,10 +9,15 @@ import 'core/providers/receivable_provider.dart';
 import 'core/providers/payable_provider.dart';
 import 'core/providers/asset_provider.dart';
 import 'core/providers/dashboard_provider.dart';
+import 'core/providers/cash_account_provider.dart';
 import 'app.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  }
   runApp(
     MultiProvider(
       providers: [
@@ -21,6 +28,7 @@ void main() {
         ChangeNotifierProvider(create: (_) => PayableProvider()),
         ChangeNotifierProvider(create: (_) => AssetProvider()),
         ChangeNotifierProvider(create: (_) => DashboardProvider()),
+        ChangeNotifierProvider(create: (_) => CashAccountProvider()),
       ],
       child: const WBManagementApp(),
     ),

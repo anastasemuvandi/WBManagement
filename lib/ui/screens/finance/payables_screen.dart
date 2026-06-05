@@ -126,12 +126,8 @@ class PayablesScreen extends StatelessWidget {
                     suffixText: 'RWF',
                   ),
                 ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                      'Date: ${selectedDate.day}/${selectedDate.month}/${selectedDate.year}'),
-                  trailing:
-                      const Icon(Icons.calendar_today_outlined, size: 16),
+                const SizedBox(height: 4),
+                InkWell(
                   onTap: () async {
                     final picked = await showDatePicker(
                       context: ctx,
@@ -139,10 +135,17 @@ class PayablesScreen extends StatelessWidget {
                       firstDate: DateTime(2020),
                       lastDate: DateTime.now(),
                     );
-                    if (picked != null) {
-                      setDialogState(() => selectedDate = picked);
-                    }
+                    if (picked != null) setDialogState(() => selectedDate = picked);
                   },
+                  borderRadius: BorderRadius.circular(8),
+                  child: InputDecorator(
+                    decoration: const InputDecoration(
+                      labelText: 'Date',
+                      prefixIcon: Icon(Icons.calendar_today_outlined),
+                      isDense: true,
+                    ),
+                    child: Text(formatDate(selectedDate)),
+                  ),
                 ),
               ],
             ),

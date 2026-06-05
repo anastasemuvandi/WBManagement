@@ -194,10 +194,10 @@ class _ForecastingScreenState extends State<ForecastingScreen> {
                           title: 'Projected Profit',
                           value: formatCurrencyCompact(
                               _result!.projectedProfit
-                                  .fold(0, (a, b) => a + b)),
+                                  .fold(0.0, (a, b) => a + b)),
                           icon: Icons.account_balance,
                           color: (_result!.projectedProfit
-                                      .fold(0, (a, b) => a + b)) >=
+                                      .fold(0.0, (a, b) => a + b)) >=
                                   0
                               ? AppTheme.successColor
                               : AppTheme.errorColor,

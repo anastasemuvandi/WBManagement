@@ -7,11 +7,13 @@ import '../../core/providers/receivable_provider.dart';
 import '../../core/providers/payable_provider.dart';
 import '../../core/providers/asset_provider.dart';
 import '../../core/providers/dashboard_provider.dart';
+import '../../core/providers/cash_account_provider.dart';
 import 'dashboard/dashboard_screen.dart';
 import 'sales/sales_screen.dart';
 import 'inventory/inventory_screen.dart';
 import 'finance/finance_screen.dart';
 import 'reports/reports_screen.dart';
+import 'standing/business_standing_screen.dart';
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
@@ -29,12 +31,13 @@ class _MainScreenState extends State<MainScreen> {
     InventoryScreen(),
     FinanceScreen(),
     ReportsScreen(),
+    BusinessStandingScreen(),
   ];
 
   @override
   void initState() {
     super.initState();
-    _loadAll();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadAll());
   }
 
   Future<void> _loadAll() async {
@@ -47,6 +50,7 @@ class _MainScreenState extends State<MainScreen> {
       context.read<PayableProvider>().load(),
       context.read<AssetProvider>().load(),
       context.read<DashboardProvider>().load(),
+      context.read<CashAccountProvider>().load(),
     ];
     await Future.wait(futures);
   }
@@ -87,6 +91,11 @@ class _MainScreenState extends State<MainScreen> {
             icon: Icon(Icons.bar_chart_outlined),
             selectedIcon: Icon(Icons.bar_chart),
             label: 'Reports',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.account_balance_outlined),
+            selectedIcon: Icon(Icons.account_balance),
+            label: 'Standing',
           ),
         ],
       ),

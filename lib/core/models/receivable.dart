@@ -7,6 +7,8 @@ class Receivable {
   final double balance;
   final String status;
   final DateTime date;
+  final String category; // 'sale', 'advance_supplier', 'loan'
+  final String? note;
 
   const Receivable({
     this.id,
@@ -17,7 +19,20 @@ class Receivable {
     required this.balance,
     required this.status,
     required this.date,
+    this.category = 'sale',
+    this.note,
   });
+
+  String get categoryLabel {
+    switch (category) {
+      case 'advance_supplier':
+        return 'Advance to Supplier';
+      case 'loan':
+        return 'Money Lent';
+      default:
+        return 'Debt Sale';
+    }
+  }
 
   bool get isOpen => status == 'open';
   bool get isPartial => status == 'partial';
@@ -34,6 +49,8 @@ class Receivable {
     double? balance,
     String? status,
     DateTime? date,
+    String? category,
+    String? note,
   }) =>
       Receivable(
         id: id ?? this.id,
@@ -44,6 +61,8 @@ class Receivable {
         balance: balance ?? this.balance,
         status: status ?? this.status,
         date: date ?? this.date,
+        category: category ?? this.category,
+        note: note ?? this.note,
       );
 
   factory Receivable.fromMap(Map<String, dynamic> map) => Receivable(
@@ -55,6 +74,8 @@ class Receivable {
         balance: (map['balance'] as num).toDouble(),
         status: map['status'] as String,
         date: DateTime.parse(map['date'] as String),
+        category: map['category'] as String? ?? 'sale',
+        note: map['note'] as String?,
       );
 
   Map<String, dynamic> toMap() => {
@@ -66,5 +87,7 @@ class Receivable {
         'balance': balance,
         'status': status,
         'date': date.toIso8601String(),
+        'category': category,
+        'note': note,
       };
 }

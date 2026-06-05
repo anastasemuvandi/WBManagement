@@ -35,6 +35,26 @@ class ReceivableProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<bool> createManual({
+    required String debtorName,
+    required double amount,
+    required String category,
+    required DateTime date,
+    String? note,
+  }) async {
+    final receivable = Receivable(
+      debtorName: debtorName,
+      originalAmount: amount,
+      amountPaid: 0,
+      balance: amount,
+      status: 'open',
+      date: date,
+      category: category,
+      note: note,
+    );
+    return addReceivable(receivable);
+  }
+
   Future<bool> addReceivable(Receivable receivable) async {
     try {
       final id = await _db.insertReceivable(receivable);

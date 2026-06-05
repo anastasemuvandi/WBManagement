@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../core/models/expense.dart';
 import '../../../core/providers/expense_provider.dart';
 import '../../../core/constants.dart';
+import '../../../core/utils/formatters.dart';
 
 class ExpenseFormScreen extends StatefulWidget {
   final Expense? expense;
@@ -78,10 +79,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
           padding: const EdgeInsets.all(16),
           children: [
             // Date
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.calendar_today_outlined),
-              title: Text('Date: ${_date.day}/${_date.month}/${_date.year}'),
+            InkWell(
               onTap: () async {
                 final picked = await showDatePicker(
                   context: context,
@@ -91,10 +89,13 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                 );
                 if (picked != null) setState(() => _date = picked);
               },
-              trailing: const Icon(Icons.chevron_right),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-                side: BorderSide(color: Colors.grey.shade300),
+              borderRadius: BorderRadius.circular(8),
+              child: InputDecorator(
+                decoration: const InputDecoration(
+                  labelText: 'Date',
+                  prefixIcon: Icon(Icons.calendar_today_outlined),
+                ),
+                child: Text(formatDate(_date)),
               ),
             ),
             const SizedBox(height: 12),

@@ -18,7 +18,7 @@ class _LineItem {
   int quantity;
   double unitPrice;
 
-  _LineItem({required this.product, this.quantity = 1, required this.unitPrice});
+  _LineItem({required this.product, required this.unitPrice}) : quantity = 1;
 
   double get lineTotal => quantity * unitPrice;
 }
@@ -34,6 +34,7 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
   final _formKey = GlobalKey<FormState>();
   final _customerCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
+  DateTime _saleDate = DateTime.now();
   String _paymentType = 'cash';
   final List<_LineItem> _items = [];
   bool _saving = false;
@@ -142,13 +143,6 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
       );
       return;
     }
-    if (_paymentType == 'debt' && _customerCtrl.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Customer name required for debt sales')),
-      );
-      return;
-    }
-
     // Check stock
     for (final item in _items) {
       if (item.quantity > item.product.quantityInPieces) {
@@ -165,7 +159,7 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
     setState(() => _saving = true);
 
     final sale = Sale(
-      date: DateTime.now(),
+      date: _saleDate,
       customerName: _customerCtrl.text.trim().isEmpty
           ? null
           : _customerCtrl.text.trim(),
@@ -234,16 +228,30 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  // Customer & payment
-                  TextFormField(
-                    controller: _customerCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Customer Name',
-                      hintText: 'Optional (required for debt)',
-                      prefixIcon: Icon(Icons.person_outline),
+                  // Date
+                  InkWell(
+                    onTap: () async {
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: _saleDate,
+                        firstDate: DateTime(2000),
+                        lastDate: DateTime.now(),
+                      );
+                      if (picked != null) {
+                        setState(() => _saleDate = picked);
+                      }
+                    },
+                    borderRadius: BorderRadius.circular(8),
+                    child: InputDecorator(
+                      decoration: const InputDecoration(
+                        labelText: 'Sale Date',
+                        prefixIcon: Icon(Icons.calendar_today_outlined),
+                      ),
+                      child: Text(formatDate(_saleDate)),
                     ),
                   ),
                   const SizedBox(height: 12),
+                  // Payment type
                   Row(
                     children: [
                       Expanded(
@@ -268,6 +276,24 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
                         ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 12),
+                  // Customer name — required for debt, optional for cash
+                  TextFormField(
+                    controller: _customerCtrl,
+                    decoration: InputDecoration(
+                      labelText: _paymentType == 'debt'
+                          ? 'Debtor Name *'
+                          : 'Customer Name (optional)',
+                      prefixIcon: const Icon(Icons.person_outline),
+                    ),
+                    validator: (v) {
+                      if (_paymentType == 'debt' &&
+                          (v == null || v.trim().isEmpty)) {
+                        return 'Debtor name is required for debt sales';
+                      }
+                      return null;
+                    },
                   ),
                   const SizedBox(height: 16),
 

@@ -2,7 +2,7 @@ const String kCurrencySymbol = 'RWF';
 const String kCurrencyCode = 'RWF';
 const String kAppName = 'WB Management';
 const String kDbName = 'wb_management.db';
-const int kDbVersion = 1;
+const int kDbVersion = 2;
 
 const List<String> kExpenseCategories = [
   'Rent',
@@ -36,3 +36,11 @@ const List<String> kPaymentTypes = ['cash', 'debt'];
 const List<String> kDebtStatuses = ['open', 'partial', 'paid'];
 
 const int kDefaultLowStockThreshold = 10;
+
+const List<String> kReceivableCategories = [
+  'sale',
+  'advance_supplier',
+  'loan',
+];
+
+const List<String> kCashAccountTypes = ['momo', 'bank', 'cash'];

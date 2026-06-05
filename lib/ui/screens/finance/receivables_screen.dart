@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:provider/provider.dart';
 import '../../../core/models/receivable.dart';
 import '../../../core/providers/receivable_provider.dart';
@@ -48,11 +49,13 @@ class ReceivablesScreen extends StatelessWidget {
 
               Expanded(
                 child: receivables.isEmpty
-                    ? const EmptyState(
+                    ? EmptyState(
                         icon: Icons.call_received_outlined,
                         title: 'No receivables',
                         subtitle:
-                            'Debt sales will appear here automatically',
+                            'Debt sales appear here automatically, or add manually',
+                        actionLabel: 'Add Receivable',
+                        onAction: () => _showAddDialog(context),
                       )
                     : ListView.separated(
                         padding: const EdgeInsets.all(16),
@@ -74,9 +77,121 @@ class ReceivablesScreen extends StatelessWidget {
               ),
             ],
           ),
+          floatingActionButton: FloatingActionButton(
+            heroTag: 'receivable_fab',
+            onPressed: () => _showAddDialog(context),
+            child: const Icon(Icons.add),
+          ),
         );
       },
     );
+  }
+
+  Future<void> _showAddDialog(BuildContext context) async {
+    final nameCtrl = TextEditingController();
+    final amtCtrl = TextEditingController();
+    final noteCtrl = TextEditingController();
+    String category = 'advance_supplier';
+    DateTime selectedDate = DateTime.now();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Add Receivable'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  value: category,
+                  decoration: const InputDecoration(labelText: 'Category'),
+                  items: const [
+                    DropdownMenuItem(
+                        value: 'advance_supplier',
+                        child: Text('Advance to Supplier')),
+                    DropdownMenuItem(
+                        value: 'loan',
+                        child: Text('Money Lent')),
+                  ],
+                  onChanged: (v) => setDialogState(() => category = v!),
+                ),
+                const SizedBox(height: 8),
+                TextFormField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(
+                      labelText: 'Person / Company Name *'),
+                  autofocus: true,
+                ),
+                const SizedBox(height: 8),
+                TextFormField(
+                  controller: amtCtrl,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(
+                        RegExp(r'^\d+\.?\d{0,2}'))
+                  ],
+                  decoration: const InputDecoration(
+                      labelText: 'Amount *', suffixText: 'RWF'),
+                ),
+                const SizedBox(height: 8),
+                InkWell(
+                  onTap: () async {
+                    final picked = await showDatePicker(
+                      context: ctx,
+                      initialDate: selectedDate,
+                      firstDate: DateTime(2000),
+                      lastDate: DateTime.now(),
+                    );
+                    if (picked != null) {
+                      setDialogState(() => selectedDate = picked);
+                    }
+                  },
+                  borderRadius: BorderRadius.circular(8),
+                  child: InputDecorator(
+                    decoration: const InputDecoration(
+                      labelText: 'Date',
+                      prefixIcon: Icon(Icons.calendar_today_outlined),
+                      isDense: true,
+                    ),
+                    child: Text(formatDate(selectedDate)),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextFormField(
+                  controller: noteCtrl,
+                  decoration:
+                      const InputDecoration(labelText: 'Note (optional)'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: () {
+                if (nameCtrl.text.trim().isEmpty) return;
+                if ((double.tryParse(amtCtrl.text) ?? 0) <= 0) return;
+                Navigator.pop(ctx, true);
+              },
+              child: const Text('Add'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confirmed != true || !context.mounted) return;
+    await context.read<ReceivableProvider>().createManual(
+          debtorName: nameCtrl.text.trim(),
+          amount: double.parse(amtCtrl.text),
+          category: category,
+          date: selectedDate,
+          note: noteCtrl.text.trim().isEmpty ? null : noteCtrl.text.trim(),
+        );
   }
 }
 
