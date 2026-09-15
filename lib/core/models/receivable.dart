@@ -7,7 +7,7 @@ class Receivable {
   final double balance;
   final String status;
   final DateTime date;
-  final String category; // 'sale', 'advance_supplier', 'loan'
+  final String category; // 'sale', 'advance_supplier', 'loan', 'investment'
   final String? note;
 
   const Receivable({
@@ -29,10 +29,16 @@ class Receivable {
         return 'Advance to Supplier';
       case 'loan':
         return 'Money Lent';
+      case 'investment':
+        return 'Investment';
       default:
         return 'Debt Sale';
     }
   }
+
+  /// Capital placed for a return rather than money a debtor owes, so it is
+  /// tracked apart from the receivables (debt) totals.
+  bool get isInvestment => category == 'investment';
 
   bool get isOpen => status == 'open';
   bool get isPartial => status == 'partial';

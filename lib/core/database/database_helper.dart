@@ -686,7 +686,10 @@ class DatabaseHelper {
   Future<double> getTotalReceivablesBalance() async {
     final db = await database;
     final result = await db.rawQuery(
-      "SELECT SUM(balance) as total FROM receivables WHERE status != 'paid'",
+      // Investments are capital placed, not debt owed to the business, so they
+      // stay out of the receivables total.
+      "SELECT SUM(balance) as total FROM receivables "
+      "WHERE status != 'paid' AND category != 'investment'",
     );
     return (result.first['total'] as num?)?.toDouble() ?? 0;
   }

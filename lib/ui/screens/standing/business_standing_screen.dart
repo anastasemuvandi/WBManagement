@@ -78,10 +78,10 @@ class BusinessStandingScreen extends StatelessWidget {
             // ── Receivables ──────────────────────────────────────────────
             Consumer<ReceivableProvider>(
               builder: (_, p, __) {
-                final salesTotal = p.openReceivables
+                final salesTotal = p.openDebtReceivables
                     .where((r) => r.category == 'sale')
                     .fold(0.0, (s, r) => s + r.balance);
-                final otherTotal = p.openReceivables
+                final otherTotal = p.openDebtReceivables
                     .where((r) => r.category != 'sale')
                     .fold(0.0, (s, r) => s + r.balance);
                 return _Section(
@@ -95,7 +95,7 @@ class BusinessStandingScreen extends StatelessWidget {
                       _Row(
                           label: 'Advances & loans given',
                           value: otherTotal),
-                    if (p.openReceivables.isEmpty)
+                    if (p.openDebtReceivables.isEmpty)
                       const _EmptyRow(label: 'Nothing outstanding'),
                   ],
                   total: p.totalOutstanding,
@@ -104,6 +104,30 @@ class BusinessStandingScreen extends StatelessWidget {
               },
             ),
             const SizedBox(height: 12),
+
+            // ── Investments ──────────────────────────────────────────────
+            Consumer<ReceivableProvider>(
+              builder: (_, p, __) => p.openInvestments.isEmpty
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _Section(
+                        title: 'INVESTMENTS',
+                        icon: Icons.savings_outlined,
+                        color: Colors.teal,
+                        rows: [
+                          _Row(
+                            label: 'Capital invested',
+                            sublabel:
+                                '${p.openInvestments.length} investment(s)',
+                            value: p.totalInvestments,
+                          ),
+                        ],
+                        total: p.totalInvestments,
+                        showTotal: false,
+                      ),
+                    ),
+            ),
 
             // ── Assets ───────────────────────────────────────────────────
             Consumer<AssetProvider>(
@@ -180,9 +204,10 @@ class _NetPositionCard extends StatelessWidget {
         final liquid = cash.totalBalance;
         final goods = products.totalStockValue;
         final owed = receivables.totalOutstanding;
+        final invested = receivables.totalInvestments;
         final liabilities = payables.totalOutstanding;
         final assetVal = assets.totalCurrentValue;
-        final net = liquid + goods + owed + assetVal - liabilities;
+        final net = liquid + goods + owed + invested + assetVal - liabilities;
 
         return Card(
           color: net >= 0
@@ -230,6 +255,9 @@ class _NetPositionCard extends StatelessWidget {
                 _CalcRow(label: 'Stock value', value: goods, sign: '+'),
                 _CalcRow(
                     label: 'Receivables', value: owed, sign: '+'),
+                if (invested > 0)
+                  _CalcRow(
+                      label: 'Investments', value: invested, sign: '+'),
                 _CalcRow(
                     label: 'Assets', value: assetVal, sign: '+'),
                 _CalcRow(

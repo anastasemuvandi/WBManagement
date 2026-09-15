@@ -41,6 +41,7 @@ const List<String> kReceivableCategories = [
   'sale',
   'advance_supplier',
   'loan',
+  'investment',
 ];
 
 const List<String> kCashAccountTypes = ['momo', 'bank', 'cash'];

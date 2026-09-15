@@ -16,8 +16,18 @@ class ReceivableProvider extends ChangeNotifier {
   List<Receivable> get openReceivables =>
       _receivables.where((r) => !r.isPaid).toList();
 
+  /// Open entries that are actually debt owed to the business.
+  List<Receivable> get openDebtReceivables =>
+      openReceivables.where((r) => !r.isInvestment).toList();
+
+  List<Receivable> get openInvestments =>
+      openReceivables.where((r) => r.isInvestment).toList();
+
   double get totalOutstanding =>
-      openReceivables.fold(0, (sum, r) => sum + r.balance);
+      openDebtReceivables.fold(0, (sum, r) => sum + r.balance);
+
+  double get totalInvestments =>
+      openInvestments.fold(0, (sum, r) => sum + r.balance);
 
   double get totalOriginal =>
       _receivables.fold(0, (sum, r) => sum + r.originalAmount);

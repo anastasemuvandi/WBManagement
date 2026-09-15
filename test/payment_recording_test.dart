@@ -68,6 +68,27 @@ void main() {
       expect(provider.receivables.single.category, 'loan');
     });
 
+    test('investments stay out of the receivables totals', () async {
+      final provider = ReceivableProvider();
+      await provider.createManual(
+        debtorName: 'Alice',
+        amount: 5000,
+        category: 'loan',
+        date: DateTime.now(),
+      );
+      await provider.createManual(
+        debtorName: 'Sawmill co-op',
+        amount: 12000,
+        category: 'investment',
+        date: DateTime.now(),
+      );
+
+      expect(provider.totalOutstanding, 5000);
+      expect(provider.totalInvestments, 12000);
+      expect(provider.openDebtReceivables.length, 1);
+      expect(await DatabaseHelper().getTotalReceivablesBalance(), 5000);
+    });
+
     test('getById resolves a receivable the cache never loaded', () async {
       final id = await insertReceivable();
       final provider = ReceivableProvider();

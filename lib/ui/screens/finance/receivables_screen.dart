@@ -25,7 +25,8 @@ class ReceivablesScreen extends StatelessWidget {
           body: Column(
             children: [
               // Summary bar
-              if (provider.openReceivables.isNotEmpty)
+              if (provider.openDebtReceivables.isNotEmpty ||
+                  provider.openInvestments.isNotEmpty)
                 Container(
                   color: AppTheme.infoColor.withValues(alpha: 0.08),
                   padding: const EdgeInsets.symmetric(
@@ -36,11 +37,22 @@ class ReceivablesScreen extends StatelessWidget {
                           size: 16, color: AppTheme.infoColor),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text(
-                          'Outstanding: ${formatCurrency(provider.totalOutstanding)} from ${provider.openReceivables.length} debtor(s)',
-                          style: const TextStyle(
-                              color: AppTheme.infoColor,
-                              fontWeight: FontWeight.w500),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Outstanding: ${formatCurrency(provider.totalOutstanding)} from ${provider.openDebtReceivables.length} debtor(s)',
+                              style: const TextStyle(
+                                  color: AppTheme.infoColor,
+                                  fontWeight: FontWeight.w500),
+                            ),
+                            if (provider.openInvestments.isNotEmpty)
+                              Text(
+                                'Investments: ${formatCurrency(provider.totalInvestments)} (not counted as debt)',
+                                style: const TextStyle(
+                                    color: AppTheme.infoColor, fontSize: 12),
+                              ),
+                          ],
                         ),
                       ),
                     ],
@@ -121,6 +133,9 @@ class ReceivablesScreen extends StatelessWidget {
                     DropdownMenuItem(
                         value: 'loan',
                         child: Text('Money Lent')),
+                    DropdownMenuItem(
+                        value: 'investment',
+                        child: Text('Investment')),
                   ],
                   onChanged: (v) => setDialogState(() => category = v!),
                 ),
