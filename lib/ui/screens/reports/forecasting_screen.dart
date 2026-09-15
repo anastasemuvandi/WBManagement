@@ -266,12 +266,6 @@ class _ForecastingScreenState extends State<ForecastingScreen> {
           .map((m) => (m['revenue'] as num).toDouble()),
       ...?_result?.projectedRevenue,
     ];
-    final allProfits = [
-      ..._history
-          .map((m) => (m['profit'] as num).toDouble()),
-      ...?_result?.projectedProfit,
-    ];
-
     final maxY = [
       ...allRevenues,
       0.0,

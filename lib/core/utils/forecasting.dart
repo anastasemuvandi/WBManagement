@@ -143,7 +143,6 @@ class ForecastingEngine {
 
     final revenues = history.map((m) => m.revenue).toList();
     final expenses = history.map((m) => m.expenses + m.cogs).toList();
-    final profits = history.map((m) => m.profit).toList();
 
     String method;
     List<double> projRev, projExp, projPro;
