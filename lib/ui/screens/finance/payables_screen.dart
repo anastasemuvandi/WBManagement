@@ -27,18 +27,18 @@ class PayablesScreen extends StatelessWidget {
             children: [
               if (provider.openPayables.isNotEmpty)
                 Container(
-                  color: AppTheme.debtColor.withOpacity(0.08),
+                  color: AppTheme.debtColor.withValues(alpha: 0.08),
                   padding: const EdgeInsets.symmetric(
                       horizontal: 16, vertical: 12),
                   child: Row(
                     children: [
-                      Icon(Icons.warning_outlined,
+                      const Icon(Icons.warning_outlined,
                           size: 16, color: AppTheme.debtColor),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           'You owe: ${formatCurrency(provider.totalOutstanding)} to ${provider.openPayables.length} creditor(s)',
-                          style: TextStyle(
+                          style: const TextStyle(
                               color: AppTheme.debtColor,
                               fontWeight: FontWeight.w500),
                         ),
@@ -58,19 +58,27 @@ class PayablesScreen extends StatelessWidget {
                         itemCount: provider.payables.length,
                         separatorBuilder: (_, __) =>
                             const SizedBox(height: 4),
-                        itemBuilder: (ctx, i) => _PayableTile(
-                          payable: provider.payables[i],
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => PayableDetailScreen(
-                                payableId: provider.payables[i].id!,
-                              ),
-                            ),
-                          ),
-                          onDelete: () => _delete(
-                              context, provider.payables[i], provider),
-                        ),
+                        itemBuilder: (ctx, i) {
+                          // Capture the payable now: the provider list is
+                          // live, so re-indexing it inside the callbacks can
+                          // open — or delete — a different row after a
+                          // refresh.
+                          final payable = provider.payables[i];
+                          return _PayableTile(
+                            payable: payable,
+                            onTap: payable.id == null
+                                ? () {}
+                                : () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => PayableDetailScreen(
+                                          payableId: payable.id!,
+                                        ),
+                                      ),
+                                    ),
+                            onDelete: () => _delete(context, payable, provider),
+                          );
+                        },
                       ),
               ),
             ],
@@ -199,8 +207,9 @@ class PayablesScreen extends StatelessWidget {
       isDestructive: true,
     );
     if (confirmed && context.mounted) {
+      final dashboard = context.read<DashboardProvider>();
       await provider.deletePayable(payable.id!);
-      context.read<DashboardProvider>().load();
+      dashboard.load();
     }
   }
 }
@@ -228,7 +237,7 @@ class _PayableTile extends StatelessWidget {
           child: Row(
             children: [
               CircleAvatar(
-                backgroundColor: AppTheme.debtColor.withOpacity(0.1),
+                backgroundColor: AppTheme.debtColor.withValues(alpha: 0.1),
                 child: Text(
                   p.creditorName.isNotEmpty
                       ? p.creditorName[0].toUpperCase()

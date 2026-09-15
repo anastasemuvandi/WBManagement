@@ -23,36 +23,56 @@ class _ReceivableDetailScreenState
     extends State<ReceivableDetailScreen> {
   List<ReceivablePayment> _payments = [];
   bool _loadingPayments = true;
+  bool _resolving = true;
+  bool _resolvedInProvider = false;
+  Receivable? _fetched;
 
   @override
   void initState() {
     super.initState();
-    _loadPayments();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final provider = context.read<ReceivableProvider>();
+    final receivable = await provider.getById(widget.receivableId);
+    final payments = await provider.getPayments(widget.receivableId);
+    if (!mounted) return;
+    setState(() {
+      _fetched = receivable;
+      _resolvedInProvider = receivable != null;
+      _payments = payments;
+      _loadingPayments = false;
+      _resolving = false;
+    });
   }
 
   Future<void> _loadPayments() async {
     final payments = await context
         .read<ReceivableProvider>()
         .getPayments(widget.receivableId);
-    if (mounted) setState(() {
-      _payments = payments;
-      _loadingPayments = false;
-    });
+    if (mounted) {
+      setState(() {
+        _payments = payments;
+        _loadingPayments = false;
+      });
+    }
   }
 
+  /// Prefers the provider's copy so the screen live-updates after a payment.
+  /// Once the provider has held this receivable, a miss means it is gone (its
+  /// sale was deleted), so the database fallback must not resurrect it.
   Receivable? _getReceivable(ReceivableProvider provider) {
-    try {
-      return provider.receivables
-          .firstWhere((r) => r.id == widget.receivableId);
-    } catch (_) {
-      return null;
-    }
+    final cached = provider.receivableById(widget.receivableId);
+    if (cached != null) return cached;
+    return _resolvedInProvider ? null : _fetched;
   }
 
   Future<void> _recordPayment(
       BuildContext context, Receivable receivable) async {
     final amtCtrl = TextEditingController();
     DateTime selectedDate = DateTime.now();
+    String? amountError;
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -73,9 +93,10 @@ class _ReceivableDetailScreenState
                   FilteringTextInputFormatter.allow(
                       RegExp(r'^\d+\.?\d{0,2}'))
                 ],
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Payment Amount *',
                   suffixText: 'RWF',
+                  errorText: amountError,
                 ),
                 autofocus: true,
               ),
@@ -110,7 +131,16 @@ class _ReceivableDetailScreenState
             ElevatedButton(
               onPressed: () {
                 final amount = double.tryParse(amtCtrl.text) ?? 0;
-                if (amount <= 0) return;
+                if (amount <= 0) {
+                  setDialogState(() =>
+                      amountError = 'Enter an amount greater than 0');
+                  return;
+                }
+                if (amount > receivable.balance + 0.01) {
+                  setDialogState(() => amountError =
+                      'Cannot exceed the outstanding ${formatCurrency(receivable.balance)}');
+                  return;
+                }
                 Navigator.pop(ctx, true);
               },
               child: const Text('Record'),
@@ -120,20 +150,27 @@ class _ReceivableDetailScreenState
       ),
     );
 
-    if (confirmed != true || !context.mounted) return;
     final amount = double.tryParse(amtCtrl.text) ?? 0;
-    if (amount <= 0) return;
+    amtCtrl.dispose();
+    if (confirmed != true || amount <= 0 || !context.mounted) return;
 
+    final messenger = ScaffoldMessenger.of(context);
+    final dashboard = context.read<DashboardProvider>();
     final ok = await context.read<ReceivableProvider>().recordPayment(
           receivableId: widget.receivableId,
           amount: amount,
           date: selectedDate,
         );
-    if (ok && mounted) {
-      context.read<DashboardProvider>().load();
-      _loadPayments();
-      ScaffoldMessenger.of(context).showSnackBar(
+    if (!mounted) return;
+    if (ok) {
+      dashboard.load();
+      await _loadPayments();
+      messenger.showSnackBar(
         const SnackBar(content: Text('Payment recorded')),
+      );
+    } else {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not record payment')),
       );
     }
   }
@@ -144,8 +181,13 @@ class _ReceivableDetailScreenState
       builder: (context, provider, _) {
         final receivable = _getReceivable(provider);
         if (receivable == null) {
-          return const Scaffold(
-            body: Center(child: Text('Receivable not found')),
+          return Scaffold(
+            appBar: AppBar(),
+            body: Center(
+              child: _resolving
+                  ? const CircularProgressIndicator()
+                  : const Text('Receivable not found'),
+            ),
           );
         }
 
@@ -174,17 +216,22 @@ class _ReceivableDetailScreenState
                         mainAxisAlignment:
                             MainAxisAlignment.spaceBetween,
                         children: [
-                          _stat('Original',
-                              formatCurrency(receivable.originalAmount)),
-                          _stat('Paid',
-                              formatCurrency(receivable.amountPaid),
-                              color: AppTheme.cashColor),
-                          _stat(
-                              'Balance',
-                              formatCurrency(receivable.balance),
-                              color: receivable.isPaid
-                                  ? AppTheme.cashColor
-                                  : AppTheme.debtColor),
+                          Expanded(
+                            child: _stat('Original',
+                                formatCurrency(receivable.originalAmount)),
+                          ),
+                          Expanded(
+                            child: _stat(
+                                'Paid', formatCurrency(receivable.amountPaid),
+                                color: AppTheme.cashColor),
+                          ),
+                          Expanded(
+                            child: _stat(
+                                'Balance', formatCurrency(receivable.balance),
+                                color: receivable.isPaid
+                                    ? AppTheme.cashColor
+                                    : AppTheme.debtColor),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 16),
@@ -306,12 +353,15 @@ class _ReceivableDetailScreenState
               fontWeight: FontWeight.w500),
         ),
         const SizedBox(height: 2),
-        Text(
-          value,
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            fontSize: 15,
-            color: color,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            value,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 15,
+              color: color,
+            ),
           ),
         ),
       ],

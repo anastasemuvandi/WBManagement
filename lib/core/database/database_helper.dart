@@ -110,6 +110,8 @@ class DatabaseHelper {
         balance REAL NOT NULL,
         status TEXT NOT NULL DEFAULT 'open',
         date TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'sale',
+        note TEXT,
         FOREIGN KEY (sale_id) REFERENCES sales(id)
       )
     ''');
@@ -622,8 +624,12 @@ class DatabaseHelper {
     final cogsMap = {for (var r in cogsRows) r['month']: r};
 
     final allMonths = <String>{};
-    for (var r in salesRows) allMonths.add(r['month'] as String);
-    for (var r in expenseRows) allMonths.add(r['month'] as String);
+    for (var r in salesRows) {
+      allMonths.add(r['month'] as String);
+    }
+    for (var r in expenseRows) {
+      allMonths.add(r['month'] as String);
+    }
 
     final sorted = allMonths.toList()..sort();
 

@@ -72,14 +72,47 @@ class PayableProvider extends ChangeNotifier {
     }
   }
 
+  /// The cached payable with [id], or null when it is not in memory.
+  Payable? payableById(int id) {
+    final idx = _payables.indexWhere((p) => p.id == id);
+    return idx == -1 ? null : _payables[idx];
+  }
+
+  /// Resolves [id] from the cache, falling back to the database when the
+  /// payable was created outside this provider or after the cache went stale.
+  Future<Payable?> getById(int id) async {
+    final cached = payableById(id);
+    if (cached != null) return cached;
+    try {
+      final fromDb = await _db.getPayable(id);
+      if (fromDb != null) _cache(fromDb);
+      return fromDb;
+    } catch (e) {
+      _error = e.toString();
+      notifyListeners();
+      return null;
+    }
+  }
+
+  void _cache(Payable payable) {
+    _payables.add(payable);
+    _payables.sort((a, b) => b.dateIncurred.compareTo(a.dateIncurred));
+    notifyListeners();
+  }
+
   Future<bool> recordPayment({
     required int payableId,
     required double amount,
     DateTime? date,
   }) async {
     try {
-      final idx = _payables.indexWhere((p) => p.id == payableId);
-      if (idx == -1) return false;
+      var idx = _payables.indexWhere((p) => p.id == payableId);
+      if (idx == -1) {
+        final fromDb = await _db.getPayable(payableId);
+        if (fromDb == null) return false;
+        _cache(fromDb);
+        idx = _payables.indexWhere((p) => p.id == payableId);
+      }
 
       final current = _payables[idx];
       final newPaid = current.amountPaid + amount;

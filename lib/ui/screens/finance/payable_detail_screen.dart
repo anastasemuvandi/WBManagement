@@ -22,34 +22,55 @@ class PayableDetailScreen extends StatefulWidget {
 class _PayableDetailScreenState extends State<PayableDetailScreen> {
   List<PayablePayment> _payments = [];
   bool _loadingPayments = true;
+  bool _resolving = true;
+  bool _resolvedInProvider = false;
+  Payable? _fetched;
 
   @override
   void initState() {
     super.initState();
-    _loadPayments();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final provider = context.read<PayableProvider>();
+    final payable = await provider.getById(widget.payableId);
+    final payments = await provider.getPayments(widget.payableId);
+    if (!mounted) return;
+    setState(() {
+      _fetched = payable;
+      _resolvedInProvider = payable != null;
+      _payments = payments;
+      _loadingPayments = false;
+      _resolving = false;
+    });
   }
 
   Future<void> _loadPayments() async {
     final payments = await context
         .read<PayableProvider>()
         .getPayments(widget.payableId);
-    if (mounted) setState(() {
-      _payments = payments;
-      _loadingPayments = false;
-    });
+    if (mounted) {
+      setState(() {
+        _payments = payments;
+        _loadingPayments = false;
+      });
+    }
   }
 
+  /// Prefers the provider's copy so the screen live-updates after a payment.
+  /// Once the provider has held this payable, a miss means it was deleted, so
+  /// the database fallback must not resurrect it.
   Payable? _getPayable(PayableProvider provider) {
-    try {
-      return provider.payables.firstWhere((p) => p.id == widget.payableId);
-    } catch (_) {
-      return null;
-    }
+    final cached = provider.payableById(widget.payableId);
+    if (cached != null) return cached;
+    return _resolvedInProvider ? null : _fetched;
   }
 
   Future<void> _recordPayment(BuildContext context, Payable payable) async {
     final amtCtrl = TextEditingController();
     DateTime selectedDate = DateTime.now();
+    String? amountError;
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -69,9 +90,10 @@ class _PayableDetailScreenState extends State<PayableDetailScreen> {
                   FilteringTextInputFormatter.allow(
                       RegExp(r'^\d+\.?\d{0,2}'))
                 ],
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Payment Amount *',
                   suffixText: 'RWF',
+                  errorText: amountError,
                 ),
                 autofocus: true,
               ),
@@ -105,7 +127,16 @@ class _PayableDetailScreenState extends State<PayableDetailScreen> {
             ElevatedButton(
               onPressed: () {
                 final amount = double.tryParse(amtCtrl.text) ?? 0;
-                if (amount <= 0) return;
+                if (amount <= 0) {
+                  setDialogState(
+                      () => amountError = 'Enter an amount greater than 0');
+                  return;
+                }
+                if (amount > payable.balance + 0.01) {
+                  setDialogState(() => amountError =
+                      'Cannot exceed the balance of ${formatCurrency(payable.balance)}');
+                  return;
+                }
                 Navigator.pop(ctx, true);
               },
               child: const Text('Record'),
@@ -115,18 +146,28 @@ class _PayableDetailScreenState extends State<PayableDetailScreen> {
       ),
     );
 
-    if (confirmed != true || !context.mounted) return;
     final amount = double.tryParse(amtCtrl.text) ?? 0;
-    if (amount <= 0) return;
+    amtCtrl.dispose();
+    if (confirmed != true || amount <= 0 || !context.mounted) return;
 
+    final messenger = ScaffoldMessenger.of(context);
+    final dashboard = context.read<DashboardProvider>();
     final ok = await context.read<PayableProvider>().recordPayment(
           payableId: widget.payableId,
           amount: amount,
           date: selectedDate,
         );
-    if (ok && mounted) {
-      context.read<DashboardProvider>().load();
-      _loadPayments();
+    if (!mounted) return;
+    if (ok) {
+      dashboard.load();
+      await _loadPayments();
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Payment recorded')),
+      );
+    } else {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not record payment')),
+      );
     }
   }
 
@@ -136,8 +177,14 @@ class _PayableDetailScreenState extends State<PayableDetailScreen> {
       builder: (context, provider, _) {
         final payable = _getPayable(provider);
         if (payable == null) {
-          return const Scaffold(
-              body: Center(child: Text('Payable not found')));
+          return Scaffold(
+            appBar: AppBar(),
+            body: Center(
+              child: _resolving
+                  ? const CircularProgressIndicator()
+                  : const Text('Payable not found'),
+            ),
+          );
         }
 
         return Scaffold(
@@ -173,16 +220,22 @@ class _PayableDetailScreenState extends State<PayableDetailScreen> {
                         mainAxisAlignment:
                             MainAxisAlignment.spaceBetween,
                         children: [
-                          _stat('Original',
-                              formatCurrency(payable.originalAmount)),
-                          _stat('Paid',
-                              formatCurrency(payable.amountPaid),
-                              color: AppTheme.cashColor),
-                          _stat('Balance',
-                              formatCurrency(payable.balance),
-                              color: payable.isPaid
-                                  ? AppTheme.cashColor
-                                  : AppTheme.debtColor),
+                          Expanded(
+                            child: _stat('Original',
+                                formatCurrency(payable.originalAmount)),
+                          ),
+                          Expanded(
+                            child: _stat(
+                                'Paid', formatCurrency(payable.amountPaid),
+                                color: AppTheme.cashColor),
+                          ),
+                          Expanded(
+                            child: _stat(
+                                'Balance', formatCurrency(payable.balance),
+                                color: payable.isPaid
+                                    ? AppTheme.cashColor
+                                    : AppTheme.debtColor),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 12),
@@ -291,10 +344,13 @@ class _PayableDetailScreenState extends State<PayableDetailScreen> {
                 color: Colors.grey.shade500,
                 fontWeight: FontWeight.w500)),
         const SizedBox(height: 2),
-        Text(
-          value,
-          style: TextStyle(
-              fontWeight: FontWeight.bold, fontSize: 15, color: color),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            value,
+            style: TextStyle(
+                fontWeight: FontWeight.bold, fontSize: 15, color: color),
+          ),
         ),
       ],
     );

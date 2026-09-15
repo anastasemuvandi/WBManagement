@@ -27,7 +27,7 @@ class ReceivablesScreen extends StatelessWidget {
               // Summary bar
               if (provider.openReceivables.isNotEmpty)
                 Container(
-                  color: AppTheme.infoColor.withOpacity(0.08),
+                  color: AppTheme.infoColor.withValues(alpha: 0.08),
                   padding: const EdgeInsets.symmetric(
                       horizontal: 16, vertical: 12),
                   child: Row(
@@ -62,17 +62,25 @@ class ReceivablesScreen extends StatelessWidget {
                         itemCount: receivables.length,
                         separatorBuilder: (_, __) =>
                             const SizedBox(height: 4),
-                        itemBuilder: (ctx, i) => _ReceivableTile(
-                          receivable: receivables[i],
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => ReceivableDetailScreen(
-                                receivableId: receivables[i].id!,
-                              ),
-                            ),
-                          ),
-                        ),
+                        itemBuilder: (ctx, i) {
+                          // Capture the receivable now: the provider list is
+                          // live, so re-indexing it inside onTap can resolve
+                          // to a different row after a refresh.
+                          final receivable = receivables[i];
+                          return _ReceivableTile(
+                            receivable: receivable,
+                            onTap: receivable.id == null
+                                ? () {}
+                                : () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => ReceivableDetailScreen(
+                                          receivableId: receivable.id!,
+                                        ),
+                                      ),
+                                    ),
+                          );
+                        },
                       ),
               ),
             ],
@@ -104,7 +112,7 @@ class ReceivablesScreen extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<String>(
-                  value: category,
+                  initialValue: category,
                   decoration: const InputDecoration(labelText: 'Category'),
                   items: const [
                     DropdownMenuItem(
@@ -213,7 +221,7 @@ class _ReceivableTile extends StatelessWidget {
           child: Row(
             children: [
               CircleAvatar(
-                backgroundColor: AppTheme.infoColor.withOpacity(0.1),
+                backgroundColor: AppTheme.infoColor.withValues(alpha: 0.1),
                 child: Text(
                   r.debtorName.isNotEmpty
                       ? r.debtorName[0].toUpperCase()

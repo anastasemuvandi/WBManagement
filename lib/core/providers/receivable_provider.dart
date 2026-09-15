@@ -68,14 +68,48 @@ class ReceivableProvider extends ChangeNotifier {
     }
   }
 
+  /// The cached receivable with [id], or null when it is not in memory.
+  Receivable? receivableById(int id) {
+    final idx = _receivables.indexWhere((r) => r.id == id);
+    return idx == -1 ? null : _receivables[idx];
+  }
+
+  /// Resolves [id] from the cache, falling back to the database when the
+  /// receivable was created outside this provider (e.g. by a debt sale) or
+  /// after the cache went stale.
+  Future<Receivable?> getById(int id) async {
+    final cached = receivableById(id);
+    if (cached != null) return cached;
+    try {
+      final fromDb = await _db.getReceivable(id);
+      if (fromDb != null) _cache(fromDb);
+      return fromDb;
+    } catch (e) {
+      _error = e.toString();
+      notifyListeners();
+      return null;
+    }
+  }
+
+  void _cache(Receivable receivable) {
+    _receivables.add(receivable);
+    _receivables.sort((a, b) => b.date.compareTo(a.date));
+    notifyListeners();
+  }
+
   Future<bool> recordPayment({
     required int receivableId,
     required double amount,
     DateTime? date,
   }) async {
     try {
-      final idx = _receivables.indexWhere((r) => r.id == receivableId);
-      if (idx == -1) return false;
+      var idx = _receivables.indexWhere((r) => r.id == receivableId);
+      if (idx == -1) {
+        final fromDb = await _db.getReceivable(receivableId);
+        if (fromDb == null) return false;
+        _cache(fromDb);
+        idx = _receivables.indexWhere((r) => r.id == receivableId);
+      }
 
       final current = _receivables[idx];
       final newPaid = current.amountPaid + amount;
