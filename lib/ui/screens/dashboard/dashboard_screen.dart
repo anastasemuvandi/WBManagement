@@ -51,7 +51,7 @@ class DashboardScreen extends StatelessWidget {
                 const SizedBox(height: 16),
 
                 // Today's stats
-                SectionHeader(title: "TODAY'S SUMMARY"),
+                const SectionHeader(title: "TODAY'S SUMMARY"),
                 Row(
                   children: [
                     Expanded(
@@ -90,7 +90,7 @@ class DashboardScreen extends StatelessWidget {
                 const SizedBox(height: 16),
 
                 // This month
-                SectionHeader(title: 'THIS MONTH'),
+                const SectionHeader(title: 'THIS MONTH'),
                 Row(
                   children: [
                     Expanded(
@@ -124,7 +124,7 @@ class DashboardScreen extends StatelessWidget {
                 const SizedBox(height: 16),
 
                 // Financial position
-                SectionHeader(title: 'FINANCIAL POSITION'),
+                const SectionHeader(title: 'FINANCIAL POSITION'),
                 Row(
                   children: [
                     Expanded(
@@ -174,20 +174,20 @@ class DashboardScreen extends StatelessWidget {
 
                 // Alerts
                 if (m.lowStockCount > 0) ...[
-                  SectionHeader(title: 'ALERTS'),
+                  const SectionHeader(title: 'ALERTS'),
                   Card(
-                    color: AppTheme.lowStockColor.withOpacity(0.1),
+                    color: AppTheme.lowStockColor.withValues(alpha: 0.1),
                     child: Padding(
                       padding: const EdgeInsets.all(12),
                       child: Row(
                         children: [
-                          Icon(Icons.warning_amber_rounded,
+                          const Icon(Icons.warning_amber_rounded,
                               color: AppTheme.lowStockColor),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Text(
                               '${m.lowStockCount} product(s) are running low on stock',
-                              style: TextStyle(
+                              style: const TextStyle(
                                 color: AppTheme.lowStockColor,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -202,7 +202,7 @@ class DashboardScreen extends StatelessWidget {
 
                 // Top products
                 if (m.topProducts.isNotEmpty) ...[
-                  SectionHeader(title: 'TOP PRODUCTS THIS PERIOD'),
+                  const SectionHeader(title: 'TOP PRODUCTS THIS PERIOD'),
                   Card(
                     child: Column(
                       children: m.topProducts.asMap().entries.map((entry) {
@@ -213,7 +213,7 @@ class DashboardScreen extends StatelessWidget {
                             ListTile(
                               leading: CircleAvatar(
                                 backgroundColor:
-                                    AppTheme.primaryColor.withOpacity(0.1),
+                                    AppTheme.primaryColor.withValues(alpha: 0.1),
                                 child: Text(
                                   '${i + 1}',
                                   style: const TextStyle(
@@ -334,7 +334,7 @@ class _ActionBtn extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 12),
           decoration: BoxDecoration(
-            color: color.withOpacity(0.1),
+            color: color.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(10),
           ),
           child: Column(

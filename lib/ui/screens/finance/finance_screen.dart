@@ -48,7 +48,7 @@ class _FinanceScreenState extends State<FinanceScreen>
           tabs: [
             Tab(
               child: Consumer<ExpenseProvider>(
-                builder: (_, p, __) => Text('Expenses'),
+                builder: (_, p, __) => const Text('Expenses'),
               ),
             ),
             Tab(

@@ -23,7 +23,7 @@ class SettingsScreen extends StatelessWidget {
       appBar: AppBar(title: const Text('Settings')),
       body: ListView(
         children: [
-          _SectionHeader('MANAGE'),
+          const _SectionHeader('MANAGE'),
           _Tile(
             icon: Icons.category_outlined,
             title: 'Products',
@@ -43,7 +43,7 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
           const Divider(),
-          _SectionHeader('EXPORT DATA'),
+          const _SectionHeader('EXPORT DATA'),
           _Tile(
             icon: Icons.file_download_outlined,
             title: 'Export Inventory (CSV)',
@@ -75,7 +75,7 @@ class SettingsScreen extends StatelessWidget {
             onTap: () => _exportAssets(context),
           ),
           const Divider(),
-          _SectionHeader('DANGER ZONE'),
+          const _SectionHeader('DANGER ZONE'),
           _Tile(
             icon: Icons.delete_forever_outlined,
             title: 'Clear All Data',
@@ -84,7 +84,7 @@ class SettingsScreen extends StatelessWidget {
             onTap: () => _clearAll(context),
           ),
           const Divider(),
-          _SectionHeader('ABOUT'),
+          const _SectionHeader('ABOUT'),
           const ListTile(
             leading: Icon(Icons.info_outline),
             title: Text(kAppName),

@@ -102,7 +102,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
 
             // Category
             DropdownButtonFormField<String>(
-              value: _category,
+              initialValue: _category,
               decoration: const InputDecoration(
                 labelText: 'Category *',
                 prefixIcon: Icon(Icons.category_outlined),
@@ -116,7 +116,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
 
             // Type
             DropdownButtonFormField<String>(
-              value: _type,
+              initialValue: _type,
               decoration: const InputDecoration(
                 labelText: 'Type *',
                 prefixIcon: Icon(Icons.label_outline),

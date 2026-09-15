@@ -225,7 +225,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
                   // Revenue trend chart
                   if (_monthlyData.isNotEmpty) ...[
-                    SectionHeader(title: 'MONTHLY TREND (LAST 12 MONTHS)'),
+                    const SectionHeader(title: 'MONTHLY TREND (LAST 12 MONTHS)'),
                     Card(
                       child: Padding(
                         padding: const EdgeInsets.all(16),
@@ -236,14 +236,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
                       ),
                     ),
                     const SizedBox(height: 4),
-                    Row(
+                    const Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         _Legend(color: AppTheme.secondaryColor, label: 'Revenue'),
-                        const SizedBox(width: 16),
+                        SizedBox(width: 16),
                         _Legend(
                             color: AppTheme.primaryColor, label: 'Expenses+COGS'),
-                        const SizedBox(width: 16),
+                        SizedBox(width: 16),
                         _Legend(
                             color: AppTheme.cashColor, label: 'Profit'),
                       ],
@@ -253,7 +253,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
                   // Expense breakdown
                   if (_expensesByCategory.isNotEmpty) ...[
-                    SectionHeader(title: 'EXPENSE BREAKDOWN'),
+                    const SectionHeader(title: 'EXPENSE BREAKDOWN'),
                     Card(
                       child: Column(
                         children: _expensesByCategory
@@ -319,7 +319,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
                   // Top products
                   if (_topProducts.isNotEmpty) ...[
-                    SectionHeader(title: 'TOP PRODUCTS (ALL TIME)'),
+                    const SectionHeader(title: 'TOP PRODUCTS (ALL TIME)'),
                     Card(
                       child: Column(
                         children: _topProducts
@@ -333,7 +333,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                               ListTile(
                                 leading: CircleAvatar(
                                   backgroundColor: AppTheme.primaryColor
-                                      .withOpacity(0.1),
+                                      .withValues(alpha: 0.1),
                                   child: Text(
                                     '${i + 1}',
                                     style: const TextStyle(
@@ -456,7 +456,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
             dotData: const FlDotData(show: false),
             belowBarData: BarAreaData(
               show: true,
-              color: AppTheme.secondaryColor.withOpacity(0.06),
+              color: AppTheme.secondaryColor.withValues(alpha: 0.06),
             ),
           ),
           // Expenses + COGS

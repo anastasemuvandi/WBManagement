@@ -26,7 +26,7 @@ class CashAccountsScreen extends StatelessWidget {
             children: [
               if (accounts.isNotEmpty)
                 Container(
-                  color: AppTheme.primaryColor.withOpacity(0.07),
+                  color: AppTheme.primaryColor.withValues(alpha: 0.07),
                   padding: const EdgeInsets.symmetric(
                       horizontal: 16, vertical: 12),
                   child: Row(
@@ -112,7 +112,7 @@ class CashAccountsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
-                  value: selectedType,
+                  initialValue: selectedType,
                   decoration:
                       const InputDecoration(labelText: 'Type'),
                   items: const [
@@ -224,7 +224,7 @@ class _AccountTile extends StatelessWidget {
       child: ListTile(
         onTap: onTap,
         leading: CircleAvatar(
-          backgroundColor: AppTheme.primaryColor.withOpacity(0.1),
+          backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.1),
           child: Icon(_icon, color: AppTheme.primaryColor, size: 20),
         ),
         title: Text(account.name,

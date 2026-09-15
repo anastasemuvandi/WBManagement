@@ -230,14 +230,14 @@ class _ForecastingScreenState extends State<ForecastingScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      _Legend(
+                      const _Legend(
                           color: AppTheme.secondaryColor, label: 'Revenue'),
                       const SizedBox(width: 12),
-                      _Legend(
+                      const _Legend(
                           color: AppTheme.cashColor, label: 'Profit'),
                       const SizedBox(width: 12),
                       _Legend(
-                          color: AppTheme.secondaryColor.withOpacity(0.4),
+                          color: AppTheme.secondaryColor.withValues(alpha: 0.4),
                           label: 'Projected',
                           dashed: true),
                     ],
@@ -370,7 +370,7 @@ class _ForecastingScreenState extends State<ForecastingScreen> {
             dotData: const FlDotData(show: false),
             belowBarData: BarAreaData(
               show: true,
-              color: AppTheme.secondaryColor.withOpacity(0.06),
+              color: AppTheme.secondaryColor.withValues(alpha: 0.06),
             ),
           ),
           // Historical profit
@@ -386,7 +386,7 @@ class _ForecastingScreenState extends State<ForecastingScreen> {
             LineChartBarData(
               spots: projRevSpots,
               isCurved: true,
-              color: AppTheme.secondaryColor.withOpacity(0.4),
+              color: AppTheme.secondaryColor.withValues(alpha: 0.4),
               barWidth: 2,
               dashArray: [6, 4],
               dotData: FlDotData(
@@ -394,7 +394,7 @@ class _ForecastingScreenState extends State<ForecastingScreen> {
                 getDotPainter: (_, __, ___, ____) =>
                     FlDotCirclePainter(
                   radius: 3,
-                  color: AppTheme.secondaryColor.withOpacity(0.6),
+                  color: AppTheme.secondaryColor.withValues(alpha: 0.6),
                 ),
               ),
             ),
@@ -403,7 +403,7 @@ class _ForecastingScreenState extends State<ForecastingScreen> {
             LineChartBarData(
               spots: projProfitSpots,
               isCurved: true,
-              color: AppTheme.cashColor.withOpacity(0.4),
+              color: AppTheme.cashColor.withValues(alpha: 0.4),
               barWidth: 2,
               dashArray: [6, 4],
               dotData: const FlDotData(show: false),
@@ -435,7 +435,7 @@ class _ConfidenceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
-      color: _color.withOpacity(0.08),
+      color: _color.withValues(alpha: 0.08),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Row(
@@ -521,7 +521,7 @@ class _BusinessValueCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
-      color: AppTheme.primaryColor.withOpacity(0.06),
+      color: AppTheme.primaryColor.withValues(alpha: 0.06),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(

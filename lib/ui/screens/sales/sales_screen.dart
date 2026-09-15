@@ -213,8 +213,8 @@ class _SaleTile extends StatelessWidget {
         onTap: onTap,
         leading: CircleAvatar(
           backgroundColor: sale.isCash
-              ? AppTheme.cashColor.withOpacity(0.12)
-              : AppTheme.debtColor.withOpacity(0.12),
+              ? AppTheme.cashColor.withValues(alpha: 0.12)
+              : AppTheme.debtColor.withValues(alpha: 0.12),
           child: Icon(
             sale.isCash ? Icons.payments_outlined : Icons.credit_card_outlined,
             color: sale.isCash ? AppTheme.cashColor : AppTheme.debtColor,
@@ -250,8 +250,8 @@ class _SaleTile extends StatelessWidget {
                       const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(
                     color: sale.isCash
-                        ? AppTheme.cashColor.withOpacity(0.1)
-                        : AppTheme.debtColor.withOpacity(0.1),
+                        ? AppTheme.cashColor.withValues(alpha: 0.1)
+                        : AppTheme.debtColor.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(4),
                   ),
                   child: Text(

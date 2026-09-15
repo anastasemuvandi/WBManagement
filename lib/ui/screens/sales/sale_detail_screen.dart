@@ -160,33 +160,33 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
                   padding: const EdgeInsets.symmetric(
                       horizontal: 16, vertical: 10),
                   decoration: BoxDecoration(
-                    color: AppTheme.primaryColor.withOpacity(0.08),
+                    color: AppTheme.primaryColor.withValues(alpha: 0.08),
                     borderRadius: const BorderRadius.vertical(
                         top: Radius.circular(12)),
                   ),
-                  child: Row(
+                  child: const Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                           flex: 4,
                           child: Text('Product',
                               style: TextStyle(
                                   fontWeight: FontWeight.w600,
                                   fontSize: 12))),
-                      const Expanded(
+                      Expanded(
                           flex: 1,
                           child: Text('Qty',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                   fontWeight: FontWeight.w600,
                                   fontSize: 12))),
-                      const Expanded(
+                      Expanded(
                           flex: 2,
                           child: Text('Price',
                               textAlign: TextAlign.right,
                               style: TextStyle(
                                   fontWeight: FontWeight.w600,
                                   fontSize: 12))),
-                      const Expanded(
+                      Expanded(
                           flex: 2,
                           child: Text('Total',
                               textAlign: TextAlign.right,
@@ -321,8 +321,8 @@ class _ReceivableStatus extends StatelessWidget {
               provider.receivables.firstWhere((r) => r.saleId == saleId);
           return Card(
             color: r.isPaid
-                ? AppTheme.cashColor.withOpacity(0.08)
-                : AppTheme.debtColor.withOpacity(0.08),
+                ? AppTheme.cashColor.withValues(alpha: 0.08)
+                : AppTheme.debtColor.withValues(alpha: 0.08),
             child: Padding(
               padding:
                   const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

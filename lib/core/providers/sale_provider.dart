@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import '../database/database_helper.dart';
 import '../models/sale.dart';

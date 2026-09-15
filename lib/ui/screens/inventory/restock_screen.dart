@@ -90,7 +90,7 @@ class _RestockScreenState extends State<RestockScreen> {
           children: [
             // Product picker
             DropdownButtonFormField<Product>(
-              value: _selectedProduct,
+              initialValue: _selectedProduct,
               decoration: const InputDecoration(
                 labelText: 'Select Product *',
                 prefixIcon: Icon(Icons.carpenter_outlined),

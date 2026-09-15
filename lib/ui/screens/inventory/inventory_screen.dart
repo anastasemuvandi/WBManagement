@@ -82,7 +82,7 @@ class InventoryScreen extends StatelessWidget {
                 const SizedBox(height: 16),
 
                 if (provider.lowStockProducts.isNotEmpty) ...[
-                  SectionHeader(title: 'LOW STOCK ALERT'),
+                  const SectionHeader(title: 'LOW STOCK ALERT'),
                   ...provider.lowStockProducts.map((p) => _ProductTile(
                         product: p,
                         highlight: true,
@@ -161,7 +161,7 @@ class _ProductTile extends StatelessWidget {
     final isLow = product.isLowStock;
     return Card(
       margin: const EdgeInsets.only(bottom: 6),
-      color: highlight ? AppTheme.lowStockColor.withOpacity(0.05) : null,
+      color: highlight ? AppTheme.lowStockColor.withValues(alpha: 0.05) : null,
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Row(
@@ -182,10 +182,10 @@ class _ProductTile extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 6, vertical: 2),
                           decoration: BoxDecoration(
-                            color: AppTheme.lowStockColor.withOpacity(0.1),
+                            color: AppTheme.lowStockColor.withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(4),
                           ),
-                          child: Text(
+                          child: const Text(
                             'Low Stock',
                             style: TextStyle(
                               fontSize: 10,

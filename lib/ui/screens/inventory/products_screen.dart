@@ -96,7 +96,7 @@ class _ProductTile extends StatelessWidget {
           height: 40,
           decoration: BoxDecoration(
             color: product.isActive
-                ? AppTheme.primaryColor.withOpacity(0.1)
+                ? AppTheme.primaryColor.withValues(alpha: 0.1)
                 : Colors.grey.shade100,
             borderRadius: BorderRadius.circular(10),
           ),

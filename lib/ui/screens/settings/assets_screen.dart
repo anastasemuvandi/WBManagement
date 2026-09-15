@@ -41,7 +41,7 @@ class AssetsScreen extends StatelessWidget {
               const SizedBox(height: 8),
 
               if (byCategory.isNotEmpty) ...[
-                SectionHeader(title: 'BY CATEGORY'),
+                const SectionHeader(title: 'BY CATEGORY'),
                 Card(
                   child: Column(
                     children: byCategory.entries
@@ -73,7 +73,7 @@ class AssetsScreen extends StatelessWidget {
                 const SizedBox(height: 12),
               ],
 
-              SectionHeader(title: 'ALL ASSETS'),
+              const SectionHeader(title: 'ALL ASSETS'),
 
               if (assets.isEmpty)
                 EmptyState(
@@ -139,7 +139,7 @@ class _AssetTile extends StatelessWidget {
           width: 42,
           height: 42,
           decoration: BoxDecoration(
-            color: AppTheme.secondaryColor.withOpacity(0.1),
+            color: AppTheme.secondaryColor.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(10),
           ),
           child: Icon(

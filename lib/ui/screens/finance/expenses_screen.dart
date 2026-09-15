@@ -95,7 +95,7 @@ class _ExpenseTile extends StatelessWidget {
           width: 40,
           height: 40,
           decoration: BoxDecoration(
-            color: AppTheme.warningColor.withOpacity(0.1),
+            color: AppTheme.warningColor.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(10),
           ),
           child: Icon(
