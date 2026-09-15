@@ -10,7 +10,6 @@ import '../../../core/providers/receivable_provider.dart';
 import '../../../core/providers/dashboard_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
-import '../../widgets/amount_field.dart';
 import 'sale_detail_screen.dart';
 
 class _LineItem {
