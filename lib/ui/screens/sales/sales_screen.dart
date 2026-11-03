@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../core/providers/cash_account_provider.dart';
 import '../../../core/providers/sale_provider.dart';
 import '../../../core/providers/product_provider.dart';
 import '../../../core/providers/dashboard_provider.dart';
@@ -41,7 +42,7 @@ class _SalesScreenState extends State<SalesScreen> {
                 ),
                 const SizedBox(width: 8),
                 _FilterChip(
-                  label: 'Cash',
+                  label: 'Paid',
                   value: 'cash',
                   current: _filter,
                   onTap: (v) => setState(() => _filter = v),
@@ -120,7 +121,9 @@ class _SalesScreenState extends State<SalesScreen> {
       context,
       title: 'Delete Sale',
       message:
-          'Delete this sale? Stock will be restored${sale.isDebt ? ' and the debt record removed' : ''}.',
+          'Delete this sale? Stock will be restored'
+          '${sale.paidAmount > 0 ? ', its payments taken back out of their accounts' : ''}'
+          '${sale.isDebt ? ' and the debt record removed' : ''}.',
       confirmLabel: 'Delete',
       isDestructive: true,
     );
@@ -129,6 +132,7 @@ class _SalesScreenState extends State<SalesScreen> {
     final ok = await context.read<SaleProvider>().deleteSale(sale.id!);
     if (ok && context.mounted) {
       context.read<ProductProvider>().load();
+      context.read<CashAccountProvider>().load();
       context.read<ReceivableProvider>().load();
       context.read<DashboardProvider>().load();
       ScaffoldMessenger.of(context).showSnackBar(
@@ -215,7 +219,11 @@ class _SaleTile extends StatelessWidget {
               : 'Walk-in',
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
-        subtitle: Text(formatDate(sale.date)),
+        subtitle: Text(
+          sale.paymentMethodsLabel.isEmpty
+              ? formatDate(sale.date)
+              : '${formatDate(sale.date)}  ·  ${sale.paymentMethodsLabel}',
+        ),
         trailing: SizedBox(
           width: 130,
           child: Row(
@@ -243,7 +251,7 @@ class _SaleTile extends StatelessWidget {
                     borderRadius: BorderRadius.circular(4),
                   ),
                   child: Text(
-                    sale.isCash ? 'Cash' : 'Debt',
+                    sale.settlementLabel,
                     style: TextStyle(
                       fontSize: 10,
                       color: sale.isCash

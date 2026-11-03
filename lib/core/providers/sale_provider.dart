@@ -1,6 +1,7 @@
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import '../database/database_helper.dart';
+import '../models/customer.dart';
 import '../models/sale.dart';
 import '../models/sale_item.dart';
 import '../models/receivable.dart';
@@ -19,13 +20,10 @@ class SaleProvider extends ChangeNotifier {
   double get totalRevenue =>
       _sales.fold(0, (sum, s) => sum + s.totalAmount);
 
-  double get cashRevenue => _sales
-      .where((s) => s.isCash)
-      .fold(0, (sum, s) => sum + s.totalAmount);
+  /// The part of revenue paid at the time of sale, by any method.
+  double get cashRevenue => _sales.fold(0, (sum, s) => sum + s.paidAmount);
 
-  double get debtRevenue => _sales
-      .where((s) => s.isDebt)
-      .fold(0, (sum, s) => sum + s.totalAmount);
+  double get debtRevenue => _sales.fold(0, (sum, s) => sum + s.debtAmount);
 
   Future<void> load({DateTime? from, DateTime? to}) async {
     _loading = true;
@@ -40,21 +38,52 @@ class SaleProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Records the sale and takes each item's pieces out of its batch. Fails,
-  /// saving nothing, when a batch no longer holds enough stock. Callers reload
-  /// the product provider afterwards to pick up the new quantities.
+  Future<List<Customer>> getCustomers() => _db.getCustomers();
+
+  /// Records the sale, takes each item's pieces out of its batch, opens a
+  /// receivable for any debt and deposits each paid part into an account of
+  /// its method — the one in [accountIds] for that method, else the first.
+  /// A named customer is linked, and added when new. Fails, saving nothing,
+  /// when a batch no longer holds enough stock or the parts do not add up to
+  /// the total. Callers reload the product, cash account and receivable
+  /// providers afterwards.
   Future<int?> createSale({
     required Sale sale,
     required List<SaleItem> items,
+    Map<String, int> accountIds = const {},
   }) async {
     try {
+      final settled = sale.debtAmount +
+          sale.cashAmount +
+          sale.momoAmount +
+          sale.bankAmount;
+      if (sale.debtAmount < 0 ||
+          sale.cashAmount < 0 ||
+          sale.momoAmount < 0 ||
+          sale.bankAmount < 0 ||
+          (settled - sale.totalAmount).abs() > 0.005) {
+        throw ArgumentError('Payment parts do not add up to the total');
+      }
+
       final db = DatabaseHelper();
       final dbRaw = await db.database;
 
       int saleId = -1;
 
       await dbRaw.transaction((txn) async {
-        saleId = await txn.insert('sales', sale.toMap());
+        var toSave = sale;
+        final name = sale.customerName?.trim() ?? '';
+        if (name.isNotEmpty) {
+          toSave = sale.copyWith(
+            customerId: await DatabaseHelper.resolveCustomer(
+              txn,
+              selectedId: sale.customerId,
+              name: name,
+              phone: sale.customerPhone,
+            ),
+          );
+        }
+        saleId = await txn.insert('sales', toSave.toMap());
 
         for (final item in items) {
           if (item.batchId != null) {
@@ -76,17 +105,33 @@ class SaleProvider extends ChangeNotifier {
           );
         }
 
-        if (sale.isDebt) {
+        if (sale.debtAmount > 0) {
           final receivable = Receivable(
             saleId: saleId,
-            debtorName: sale.customerName ?? 'Unknown',
-            originalAmount: sale.totalAmount,
+            debtorName: name.isNotEmpty ? name : 'Unknown',
+            originalAmount: sale.debtAmount,
             amountPaid: 0,
-            balance: sale.totalAmount,
+            balance: sale.debtAmount,
             status: 'open',
             date: sale.date,
           );
           await txn.insert('receivables', receivable.toMap());
+        }
+
+        for (final (type, amount) in [
+          ('cash', sale.cashAmount),
+          ('momo', sale.momoAmount),
+          ('bank', sale.bankAmount),
+        ]) {
+          if (amount <= 0) continue;
+          await DatabaseHelper.depositSalePayment(
+            txn,
+            type: type,
+            accountId: accountIds[type],
+            amount: amount,
+            date: sale.date,
+            saleId: saleId,
+          );
         }
       });
 
@@ -99,8 +144,9 @@ class SaleProvider extends ChangeNotifier {
     }
   }
 
-  /// Deletes the sale and returns its pieces to the batches they came from.
-  /// Callers reload the product provider afterwards.
+  /// Deletes the sale, returns its pieces to the batches they came from and
+  /// takes its payments back out of their accounts. Callers reload the
+  /// product and cash account providers afterwards.
   Future<bool> deleteSale(int saleId) async {
     try {
       final items = await _db.getSaleItems(saleId);
@@ -139,6 +185,7 @@ class SaleProvider extends ChangeNotifier {
             );
           }
         }
+        await DatabaseHelper.reverseSalePayments(txn, saleId);
         // Clean up receivable payments before deleting the receivable
         final receivableRows = await txn.query(
           'receivables',

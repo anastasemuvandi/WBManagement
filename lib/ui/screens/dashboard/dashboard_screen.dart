@@ -71,7 +71,7 @@ class DashboardScreen extends StatelessWidget {
                   children: [
                     Expanded(
                       child: StatCard(
-                        title: 'Cash Sales',
+                        title: 'Paid Sales',
                         value: formatCurrencyCompact(m.todayCash),
                         fullValue: formatCurrency(m.todayCash),
                         icon: Icons.payments_outlined,

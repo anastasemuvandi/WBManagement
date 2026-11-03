@@ -40,8 +40,9 @@ class CsvExporter {
       List<Sale> sales, Map<int, List<SaleItem>> itemsMap) async {
     final rows = <List<dynamic>>[
       [
-        'Sale ID', 'Date', 'Customer', 'Payment Type',
-        'Total (RWF)', 'Product', 'Qty', 'Unit Price (RWF)', 'Line Total (RWF)'
+        'Sale ID', 'Date', 'Customer', 'Phone', 'Payment Type',
+        'Total (RWF)', 'Cash (RWF)', 'MoMo (RWF)', 'Bank (RWF)', 'Debt (RWF)',
+        'Product', 'Qty', 'Unit Price (RWF)', 'Line Total (RWF)'
       ],
     ];
     for (final sale in sales) {
@@ -49,13 +50,16 @@ class CsvExporter {
       if (items.isEmpty) {
         rows.add([
           sale.id, formatDate(sale.date), sale.customerName ?? '',
-          sale.paymentType, sale.totalAmount, '', '', '', '',
+          sale.customerPhone ?? '', sale.paymentType, sale.totalAmount,
+          sale.cashAmount, sale.momoAmount, sale.bankAmount, sale.debtAmount,
+          '', '', '', '',
         ]);
       } else {
         for (final item in items) {
           rows.add([
             sale.id, formatDate(sale.date), sale.customerName ?? '',
-            sale.paymentType, sale.totalAmount,
+            sale.customerPhone ?? '', sale.paymentType, sale.totalAmount,
+            sale.cashAmount, sale.momoAmount, sale.bankAmount, sale.debtAmount,
             item.productName, item.quantity, item.unitPrice, item.lineTotal,
           ]);
         }

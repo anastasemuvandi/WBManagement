@@ -205,7 +205,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     children: [
                       Expanded(
                         child: StatCard(
-                          title: 'Cash',
+                          title: 'Paid',
                           value: formatCurrencyCompact(_cashRev),
                           fullValue: formatCurrency(_cashRev),
                           icon: Icons.payments_outlined,

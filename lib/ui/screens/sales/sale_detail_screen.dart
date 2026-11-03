@@ -91,7 +91,7 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
                       _detail('Date', formatDate(sale.date)),
                       _detail(
                         'Payment',
-                        sale.isCash ? 'Cash' : 'Debt / Credit',
+                        sale.settlementLabel,
                         valueColor: sale.isCash
                             ? AppTheme.cashColor
                             : AppTheme.debtColor,
@@ -105,7 +105,11 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
                       _detail(
                         'Customer',
                         sale.customerName?.isNotEmpty == true
-                            ? sale.customerName!
+                            ? [
+                                sale.customerName!,
+                                if (sale.customerPhone != null)
+                                  sale.customerPhone!,
+                              ].join('\n')
                             : 'Walk-in',
                       ),
                       _detail(
@@ -116,6 +120,28 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
                       ),
                     ],
                   ),
+                  const Divider(height: 24),
+                  for (final (label, amount, color) in [
+                    ('Cash', sale.cashAmount, AppTheme.cashColor),
+                    ('MoMo', sale.momoAmount, AppTheme.cashColor),
+                    ('Bank', sale.bankAmount, AppTheme.cashColor),
+                    ('Debt', sale.debtAmount, AppTheme.debtColor),
+                  ])
+                    if (amount > 0)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(label,
+                                style: TextStyle(color: Colors.grey.shade600)),
+                            Text(formatCurrency(amount),
+                                style: TextStyle(
+                                    color: color,
+                                    fontWeight: FontWeight.w600)),
+                          ],
+                        ),
+                      ),
                   if (sale.notes != null) ...[
                     const Divider(height: 24),
                     Row(

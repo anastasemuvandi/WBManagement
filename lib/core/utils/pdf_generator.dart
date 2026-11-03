@@ -83,8 +83,12 @@ class PdfGenerator {
                     crossAxisAlignment: pw.CrossAxisAlignment.end,
                     children: [
                       _infoRow('Date:', formatDate(sale.date)),
-                      _infoRow(
-                          'Payment:', sale.isCash ? 'Cash' : 'Credit/Debt'),
+                      _infoRow('Payment:', sale.paymentMethodsLabel),
+                      if (sale.isDebt && sale.paidAmount > 0) ...[
+                        _infoRow('Paid:', formatCurrency(sale.paidAmount)),
+                        _infoRow('Balance due:',
+                            formatCurrency(sale.debtAmount)),
+                      ],
                     ],
                   ),
                 ],

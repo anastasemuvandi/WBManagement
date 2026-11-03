@@ -5,6 +5,9 @@ class CashTransaction {
   final String type; // 'deposit', 'withdrawal'
   final double amount;
   final String? note;
+  // Set when the transaction is a sale's payment, so deleting the sale can
+  // take it back out.
+  final int? saleId;
 
   const CashTransaction({
     this.id,
@@ -13,6 +16,7 @@ class CashTransaction {
     required this.type,
     required this.amount,
     this.note,
+    this.saleId,
   });
 
   bool get isDeposit => type == 'deposit';
@@ -24,6 +28,7 @@ class CashTransaction {
     String? type,
     double? amount,
     String? note,
+    int? saleId,
   }) =>
       CashTransaction(
         id: id ?? this.id,
@@ -32,6 +37,7 @@ class CashTransaction {
         type: type ?? this.type,
         amount: amount ?? this.amount,
         note: note ?? this.note,
+        saleId: saleId ?? this.saleId,
       );
 
   factory CashTransaction.fromMap(Map<String, dynamic> map) => CashTransaction(
@@ -41,6 +47,7 @@ class CashTransaction {
         type: map['type'] as String,
         amount: (map['amount'] as num).toDouble(),
         note: map['note'] as String?,
+        saleId: map['sale_id'] as int?,
       );
 
   Map<String, dynamic> toMap() => {
@@ -50,5 +57,6 @@ class CashTransaction {
         'type': type,
         'amount': amount,
         'note': note,
+        'sale_id': saleId,
       };
 }

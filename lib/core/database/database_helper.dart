@@ -14,6 +14,7 @@ import '../models/payable_payment.dart';
 import '../models/asset.dart';
 import '../models/cash_account.dart';
 import '../models/cash_transaction.dart';
+import '../models/customer.dart';
 
 class DatabaseHelper {
   static final DatabaseHelper _instance = DatabaseHelper._internal();
@@ -56,12 +57,20 @@ class DatabaseHelper {
       CREATE TABLE sales (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         date TEXT NOT NULL,
+        customer_id INTEGER,
         customer_name TEXT,
+        customer_phone TEXT,
         payment_type TEXT NOT NULL DEFAULT 'cash',
         total_amount REAL NOT NULL DEFAULT 0,
+        debt_amount REAL NOT NULL DEFAULT 0,
+        cash_amount REAL NOT NULL DEFAULT 0,
+        momo_amount REAL NOT NULL DEFAULT 0,
+        bank_amount REAL NOT NULL DEFAULT 0,
         notes TEXT
       )
     ''');
+
+    await _createCustomersTable(db);
 
     await db.execute('''
       CREATE TABLE sale_items (
@@ -189,6 +198,7 @@ class DatabaseHelper {
         type TEXT NOT NULL,
         amount REAL NOT NULL,
         note TEXT,
+        sale_id INTEGER,
         FOREIGN KEY (account_id) REFERENCES cash_accounts(id)
       )
     ''');
@@ -254,6 +264,52 @@ class DatabaseHelper {
       await db.execute(
           'ALTER TABLE stock_entries ADD COLUMN selling_price REAL');
     }
+    if (oldVersion < 4) {
+      await _createCustomersTable(db);
+      for (final column in [
+        'customer_id INTEGER',
+        'customer_phone TEXT',
+        'debt_amount REAL NOT NULL DEFAULT 0',
+        'cash_amount REAL NOT NULL DEFAULT 0',
+        'momo_amount REAL NOT NULL DEFAULT 0',
+        'bank_amount REAL NOT NULL DEFAULT 0',
+      ]) {
+        await db.execute('ALTER TABLE sales ADD COLUMN $column');
+      }
+      // Until now a sale was either fully owed or fully paid in cash.
+      await db.execute('''
+        UPDATE sales SET
+          debt_amount = CASE WHEN payment_type = 'debt' THEN total_amount ELSE 0 END,
+          cash_amount = CASE WHEN payment_type = 'debt' THEN 0 ELSE total_amount END
+      ''');
+      // Past customers become pickable, one per name however it was cased.
+      await db.rawInsert('''
+        INSERT INTO customers (name, created_at)
+        SELECT MIN(TRIM(customer_name)), ?
+        FROM sales
+        WHERE TRIM(COALESCE(customer_name, '')) != ''
+        GROUP BY LOWER(TRIM(customer_name))
+      ''', [DateTime.now().toIso8601String()]);
+      await db.execute('''
+        UPDATE sales SET customer_id = (
+          SELECT id FROM customers
+          WHERE LOWER(customers.name) = LOWER(TRIM(sales.customer_name))
+        )
+      ''');
+      await db.execute(
+          'ALTER TABLE cash_transactions ADD COLUMN sale_id INTEGER');
+    }
+  }
+
+  Future<void> _createCustomersTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE customers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        phone TEXT,
+        created_at TEXT NOT NULL
+      )
+    ''');
   }
 
   Future<void> _createStockBatchesTable(Database db) async {
@@ -397,6 +453,45 @@ class DatabaseHelper {
         quantity: quantity,
         createdAt: DateTime.now(),
       ).toMap(),
+    );
+  }
+
+  // ─── Customers ───────────────────────────────────────────────────────────────
+
+  Future<List<Customer>> getCustomers() async {
+    final db = await database;
+    final rows = await db.query('customers', orderBy: 'name COLLATE NOCASE');
+    return rows.map(Customer.fromMap).toList();
+  }
+
+  /// Returns the id of the customer a sale is for. A [selectedId] picked from
+  /// the list is used as is, taking [phone] when one is typed. Otherwise an
+  /// existing customer with the same name and phone is reused, and failing
+  /// that a new one is added.
+  static Future<int> resolveCustomer(
+    DatabaseExecutor db, {
+    int? selectedId,
+    required String name,
+    String? phone,
+  }) async {
+    if (selectedId != null) {
+      if (phone != null) {
+        await db.update('customers', {'phone': phone},
+            where: 'id = ?', whereArgs: [selectedId]);
+      }
+      return selectedId;
+    }
+    final existing = await db.query(
+      'customers',
+      columns: ['id'],
+      where: "LOWER(name) = LOWER(?) AND COALESCE(phone, '') = ?",
+      whereArgs: [name, phone ?? ''],
+      limit: 1,
+    );
+    if (existing.isNotEmpty) return existing.first['id'] as int;
+    return db.insert(
+      'customers',
+      Customer(name: name, phone: phone, createdAt: DateTime.now()).toMap(),
     );
   }
 
@@ -683,8 +778,8 @@ class DatabaseHelper {
     final result = await db.rawQuery('''
       SELECT
         SUM(total_amount) as total,
-        SUM(CASE WHEN payment_type = 'cash' THEN total_amount ELSE 0 END) as cash,
-        SUM(CASE WHEN payment_type = 'debt' THEN total_amount ELSE 0 END) as debt
+        SUM(total_amount - debt_amount) as cash,
+        SUM(debt_amount) as debt
       FROM sales
       WHERE date >= ? AND date <= ?
     ''', [from.toIso8601String(), to.toIso8601String()]);
@@ -725,8 +820,8 @@ class DatabaseHelper {
     final salesRows = await db.rawQuery('''
       SELECT strftime('%Y-%m', date) as month,
              SUM(total_amount) as revenue,
-             SUM(CASE WHEN payment_type = 'cash' THEN total_amount ELSE 0 END) as cash,
-             SUM(CASE WHEN payment_type = 'debt' THEN total_amount ELSE 0 END) as debt
+             SUM(total_amount - debt_amount) as cash,
+             SUM(debt_amount) as debt
       FROM sales
       WHERE date >= ?
       GROUP BY month
@@ -912,6 +1007,69 @@ class DatabaseHelper {
     return db.delete('cash_transactions', where: 'id = ?', whereArgs: [id]);
   }
 
+  /// Deposits [amount] into an account of [type] ('cash', 'momo' or 'bank'):
+  /// [accountId] when given, else the oldest account of that type, else a new
+  /// one opened for it. Records the deposit against [saleId].
+  static Future<void> depositSalePayment(
+    DatabaseExecutor db, {
+    required String type,
+    int? accountId,
+    required double amount,
+    required DateTime date,
+    required int saleId,
+  }) async {
+    var id = accountId;
+    if (id == null) {
+      final rows = await db.query(
+        'cash_accounts',
+        columns: ['id'],
+        where: 'type = ?',
+        whereArgs: [type],
+        orderBy: 'created_at ASC, id ASC',
+        limit: 1,
+      );
+      if (rows.isNotEmpty) {
+        id = rows.first['id'] as int;
+      } else {
+        final account =
+            CashAccount(name: '', type: type, createdAt: DateTime.now());
+        id = await db.insert(
+          'cash_accounts',
+          account.copyWith(name: account.typeLabel).toMap(),
+        );
+      }
+    }
+    await db.insert(
+      'cash_transactions',
+      CashTransaction(
+        accountId: id,
+        date: date,
+        type: 'deposit',
+        amount: amount,
+        note: 'Sale #${saleId.toString().padLeft(5, '0')}',
+        saleId: saleId,
+      ).toMap(),
+    );
+    await db.rawUpdate(
+      'UPDATE cash_accounts SET balance = balance + ? WHERE id = ?',
+      [amount, id],
+    );
+  }
+
+  /// Takes a sale's deposits back out of their accounts.
+  static Future<void> reverseSalePayments(DatabaseExecutor db, int saleId) async {
+    final rows = await db.query('cash_transactions',
+        where: 'sale_id = ?', whereArgs: [saleId]);
+    for (final tx in rows.map(CashTransaction.fromMap)) {
+      await db.rawUpdate(
+        'UPDATE cash_accounts SET balance = balance - ? WHERE id = ?',
+        [tx.amount, tx.accountId],
+      );
+    }
+    await db.delete('cash_transactions',
+        where: 'sale_id = ?', whereArgs: [saleId]);
+  }
+
   Future<double> getTotalCashBalance() async {
     final db = await database;
     final result = await db.rawQuery(
@@ -934,6 +1092,7 @@ class DatabaseHelper {
         'stock_entries',
         'stock_batches',
         'sales',
+        'customers',
         'expenses',
         'receivables',
         'payables',

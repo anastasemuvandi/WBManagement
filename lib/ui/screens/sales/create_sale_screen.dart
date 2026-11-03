@@ -1,16 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../../core/models/cash_account.dart';
+import '../../../core/models/customer.dart';
 import '../../../core/models/product.dart';
 import '../../../core/models/sale.dart';
 import '../../../core/models/sale_item.dart';
 import '../../../core/models/stock_batch.dart';
+import '../../../core/providers/cash_account_provider.dart';
 import '../../../core/providers/product_provider.dart';
 import '../../../core/providers/sale_provider.dart';
 import '../../../core/providers/receivable_provider.dart';
 import '../../../core/providers/dashboard_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
+import '../../widgets/amount_field.dart';
 import 'sale_detail_screen.dart';
 
 class _LineItem {
@@ -36,20 +40,51 @@ class CreateSaleScreen extends StatefulWidget {
 class _CreateSaleScreenState extends State<CreateSaleScreen> {
   final _formKey = GlobalKey<FormState>();
   final _customerCtrl = TextEditingController();
+  final _customerFocus = FocusNode();
+  final _phoneCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
+  final _debtCtrl = TextEditingController(text: '0');
+  final _momoCtrl = TextEditingController();
+  final _bankCtrl = TextEditingController();
   DateTime _saleDate = DateTime.now();
-  String _paymentType = 'cash';
   final List<_LineItem> _items = [];
+  List<Customer> _customers = [];
+  // The customer picked from the list; cleared once the name is edited away
+  // from theirs, which makes the sale's customer a new one.
+  Customer? _selectedCustomer;
+  // Account chosen per method, for methods with more than one account.
+  final Map<String, int> _accountIds = {};
   bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    context.read<SaleProvider>().getCustomers().then((c) {
+      if (mounted) setState(() => _customers = c);
+    });
+  }
 
   @override
   void dispose() {
     _customerCtrl.dispose();
+    _customerFocus.dispose();
+    _phoneCtrl.dispose();
     _notesCtrl.dispose();
+    _debtCtrl.dispose();
+    _momoCtrl.dispose();
+    _bankCtrl.dispose();
     super.dispose();
   }
 
   double get _total => _items.fold(0, (s, i) => s + i.lineTotal);
+
+  static double _amount(TextEditingController c) =>
+      double.tryParse(c.text) ?? 0;
+  double get _debt => _amount(_debtCtrl);
+  double get _momo => _amount(_momoCtrl);
+  double get _bank => _amount(_bankCtrl);
+  // Whatever is neither owed nor paid by MoMo or bank is paid in cash.
+  double get _cash => _total - _debt - _momo - _bank;
 
   void _addProduct(Product product, StockBatch batch) {
     final existing = _items.indexWhere((i) => i.batch.id == batch.id);
@@ -171,15 +206,29 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
       }
     }
 
+    if (_cash < 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Debt, MoMo and bank add up to more than the total')),
+      );
+      return;
+    }
+
     setState(() => _saving = true);
 
+    final name = _customerCtrl.text.trim();
+    final phone = _phoneCtrl.text.trim();
     final sale = Sale(
       date: _saleDate,
-      customerName: _customerCtrl.text.trim().isEmpty
-          ? null
-          : _customerCtrl.text.trim(),
-      paymentType: _paymentType,
+      customerId: _selectedCustomer?.id,
+      customerName: name.isEmpty ? null : name,
+      customerPhone: phone.isEmpty ? null : phone,
+      paymentType: _debt > 0 ? 'debt' : 'cash',
       totalAmount: _total,
+      debtAmount: _debt,
+      cashAmount: _cash,
+      momoAmount: _momo,
+      bankAmount: _bank,
       notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
     );
 
@@ -199,6 +248,7 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
     final saleId = await context.read<SaleProvider>().createSale(
       sale: sale,
       items: saleItems,
+      accountIds: _accountIds,
     );
 
     setState(() => _saving = false);
@@ -207,6 +257,7 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
 
     if (saleId != null) {
       context.read<ProductProvider>().load();
+      context.read<CashAccountProvider>().load();
       context.read<ReceivableProvider>().load();
       context.read<DashboardProvider>().load();
       // Navigate to detail / offer invoice
@@ -221,6 +272,244 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
         const SnackBar(content: Text('Failed to save sale')),
       );
     }
+  }
+
+  /// Name with suggestions from past customers, each shown with their phone,
+  /// and the phone beside it. Required only when part of the sale is owed.
+  Widget _buildCustomer() {
+    final name = _customerCtrl.text.trim();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              flex: 3,
+              child: Autocomplete<Customer>(
+                textEditingController: _customerCtrl,
+                focusNode: _customerFocus,
+                displayStringForOption: (c) => c.name,
+                optionsBuilder: (value) {
+                  final q = value.text.trim().toLowerCase();
+                  if (q.isEmpty) return _customers;
+                  return _customers.where((c) =>
+                      c.name.toLowerCase().contains(q) ||
+                      (c.phone ?? '').contains(q));
+                },
+                onSelected: (c) => setState(() {
+                  _selectedCustomer = c;
+                  _phoneCtrl.text = c.phone ?? '';
+                }),
+                optionsViewBuilder: (ctx, onSelected, options) => Align(
+                  alignment: Alignment.topLeft,
+                  child: Material(
+                    elevation: 4,
+                    borderRadius: BorderRadius.circular(8),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 260),
+                      child: ListView(
+                        padding: EdgeInsets.zero,
+                        shrinkWrap: true,
+                        children: [
+                          for (final c in options)
+                            ListTile(
+                              dense: true,
+                              leading: const Icon(Icons.person_outline),
+                              title: Text(c.name),
+                              subtitle: c.phone?.isNotEmpty == true
+                                  ? Text(c.phone!)
+                                  : null,
+                              onTap: () => onSelected(c),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                fieldViewBuilder: (ctx, ctrl, focus, onSubmit) =>
+                    TextFormField(
+                  controller: ctrl,
+                  focusNode: focus,
+                  decoration: InputDecoration(
+                    labelText: _debt > 0
+                        ? 'Customer Name *'
+                        : 'Customer Name (optional)',
+                    prefixIcon: const Icon(Icons.person_outline),
+                  ),
+                  textCapitalization: TextCapitalization.words,
+                  onChanged: (v) => setState(() {
+                    if (_selectedCustomer != null &&
+                        v.trim() != _selectedCustomer!.name) {
+                      _selectedCustomer = null;
+                    }
+                  }),
+                  validator: (v) {
+                    if (_debt > 0 && (v == null || v.trim().isEmpty)) {
+                      return 'Required when part of the sale is owed';
+                    }
+                    return null;
+                  },
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              flex: 2,
+              child: TextFormField(
+                controller: _phoneCtrl,
+                keyboardType: TextInputType.phone,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9+ ]')),
+                ],
+                decoration: const InputDecoration(
+                  labelText: 'Phone (optional)',
+                  prefixIcon: Icon(Icons.phone_outlined),
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (name.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(left: 12, top: 4),
+            child: Text(
+              _selectedCustomer != null
+                  ? 'Existing customer'
+                  : 'New customer, saved with this sale',
+              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// Debt first, then what was paid by MoMo and bank; cash is the rest.
+  Widget _buildPayment(List<CashAccount> accounts) {
+    String? notMoreThanTotal(String? v) {
+      final amount = double.tryParse(v ?? '') ?? 0;
+      return amount > _total ? 'More than the total' : null;
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Payment',
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                )),
+        const SizedBox(height: 8),
+        AmountField(
+          controller: _debtCtrl,
+          label: 'Debt (left owed)',
+          hint: '0 if fully paid',
+          validator: notMoreThanTotal,
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                children: [
+                  AmountField(
+                    controller: _momoCtrl,
+                    label: 'MoMo',
+                    validator: notMoreThanTotal,
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  if (_momo > 0) _accountPicker('momo', accounts),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                children: [
+                  AmountField(
+                    controller: _bankCtrl,
+                    label: 'Bank',
+                    validator: notMoreThanTotal,
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  if (_bank > 0) _accountPicker('bank', accounts),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Card(
+          color: (_cash < 0 ? AppTheme.debtColor : AppTheme.cashColor)
+              .withValues(alpha: 0.08),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.payments_outlined,
+                        size: 18,
+                        color:
+                            _cash < 0 ? AppTheme.debtColor : AppTheme.cashColor),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text('Cash (the rest)',
+                          style: TextStyle(fontWeight: FontWeight.w600)),
+                    ),
+                    Text(
+                      formatCurrency(_cash),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color:
+                            _cash < 0 ? AppTheme.debtColor : AppTheme.cashColor,
+                      ),
+                    ),
+                  ],
+                ),
+                if (_cash < 0)
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Debt, MoMo and bank are more than the total',
+                      style:
+                          TextStyle(fontSize: 11, color: AppTheme.debtColor),
+                    ),
+                  ),
+                if (_cash > 0) _accountPicker('cash', accounts),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Which account of [type] receives its amount, shown only when there is
+  /// more than one to choose from. Otherwise the payment goes to the only
+  /// account, or to a new one opened for it.
+  Widget _accountPicker(String type, List<CashAccount> accounts) {
+    final options = accounts.where((a) => a.type == type).toList();
+    if (options.length < 2) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: DropdownButtonFormField<int>(
+        initialValue: _accountIds[type] ?? options.first.id,
+        isDense: true,
+        decoration: const InputDecoration(
+          labelText: 'Into account',
+          isDense: true,
+        ),
+        items: [
+          for (final a in options)
+            DropdownMenuItem(value: a.id, child: Text(a.name)),
+        ],
+        onChanged: (id) {
+          if (id != null) _accountIds[type] = id;
+        },
+      ),
+    );
   }
 
   @override
@@ -258,50 +547,7 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  // Payment type
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _PaymentToggle(
-                          label: 'Cash',
-                          icon: Icons.payments_outlined,
-                          color: AppTheme.cashColor,
-                          selected: _paymentType == 'cash',
-                          onTap: () =>
-                              setState(() => _paymentType = 'cash'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _PaymentToggle(
-                          label: 'Debt / Credit',
-                          icon: Icons.credit_card_outlined,
-                          color: AppTheme.debtColor,
-                          selected: _paymentType == 'debt',
-                          onTap: () =>
-                              setState(() => _paymentType = 'debt'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  // Customer name — required for debt, optional for cash
-                  TextFormField(
-                    controller: _customerCtrl,
-                    decoration: InputDecoration(
-                      labelText: _paymentType == 'debt'
-                          ? 'Debtor Name *'
-                          : 'Customer Name (optional)',
-                      prefixIcon: const Icon(Icons.person_outline),
-                    ),
-                    validator: (v) {
-                      if (_paymentType == 'debt' &&
-                          (v == null || v.trim().isEmpty)) {
-                        return 'Debtor name is required for debt sales';
-                      }
-                      return null;
-                    },
-                  ),
+                  _buildCustomer(),
                   const SizedBox(height: 16),
 
                   // Line items
@@ -350,6 +596,9 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
                       );
                     }),
 
+                  const SizedBox(height: 16),
+                  _buildPayment(
+                      context.watch<CashAccountProvider>().accounts),
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: _notesCtrl,
@@ -418,55 +667,6 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
                         : const Text('Save Sale'),
                   ),
                 ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _PaymentToggle extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final Color color;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _PaymentToggle({
-    required this.label,
-    required this.icon,
-    required this.color,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
-        decoration: BoxDecoration(
-          color: selected ? color.withValues(alpha: 0.12) : Colors.grey.shade50,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: selected ? color : Colors.grey.shade300,
-            width: selected ? 2 : 1,
-          ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, color: selected ? color : Colors.grey.shade500, size: 18),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                color: selected ? color : Colors.grey.shade600,
-                fontWeight: selected ? FontWeight.bold : FontWeight.normal,
               ),
             ),
           ],

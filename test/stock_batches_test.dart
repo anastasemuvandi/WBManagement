@@ -51,6 +51,7 @@ void main() {
           date: DateTime.now(),
           paymentType: 'cash',
           totalAmount: qty * price,
+          cashAmount: qty * price,
         ),
         items: [
           SaleItem(
@@ -257,6 +258,26 @@ void main() {
                 total_cost REAL NOT NULL
               )
             ''');
+            await db.execute('''
+              CREATE TABLE cash_accounts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                type TEXT NOT NULL DEFAULT 'cash',
+                description TEXT,
+                balance REAL NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+              )
+            ''');
+            await db.execute('''
+              CREATE TABLE cash_transactions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                account_id INTEGER NOT NULL,
+                date TEXT NOT NULL,
+                type TEXT NOT NULL,
+                amount REAL NOT NULL,
+                note TEXT
+              )
+            ''');
             // Deleting a sale also clears its debt records.
             await db.execute('''
               CREATE TABLE receivables (
@@ -284,8 +305,15 @@ void main() {
             });
             await db.insert('sales', {
               'date': DateTime.now().toIso8601String(),
+              'customer_name': 'Jean Uwimana',
               'payment_type': 'cash',
               'total_amount': 14000,
+            });
+            await db.insert('sales', {
+              'date': DateTime.now().toIso8601String(),
+              'customer_name': ' jean uwimana ',
+              'payment_type': 'debt',
+              'total_amount': 9000,
             });
             await db.insert('sale_items', {
               'sale_id': 1,
@@ -327,6 +355,20 @@ void main() {
               now.subtract(const Duration(days: 1)),
               now.add(const Duration(days: 1))),
           10000);
+    });
+
+    test('gives past sales their payment parts and customers', () async {
+      final sales = await DatabaseHelper().getSales();
+      final paid = sales.firstWhere((s) => s.id == 1);
+      final owed = sales.firstWhere((s) => s.id == 2);
+      expect((paid.cashAmount, paid.debtAmount), (14000.0, 0.0));
+      expect((owed.cashAmount, owed.debtAmount), (0.0, 9000.0));
+
+      // Both spellings of the name are the same customer.
+      final customers = await DatabaseHelper().getCustomers();
+      expect(customers.map((c) => c.name), ['Jean Uwimana']);
+      expect(paid.customerId, customers.single.id);
+      expect(owed.customerId, customers.single.id);
     });
 
     test('a pre-batch sale deleted after upgrade goes back to its cost batch',
