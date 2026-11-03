@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:provider/provider.dart';
 import '../../../core/models/receivable.dart';
+import '../../../core/providers/cash_account_provider.dart';
 import '../../../core/providers/receivable_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
+import '../../widgets/amount_field.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/payment_split.dart';
 import '../../widgets/status_chip.dart';
 import 'receivable_detail_screen.dart';
 
@@ -108,86 +110,110 @@ class ReceivablesScreen extends StatelessWidget {
   }
 
   Future<void> _showAddDialog(BuildContext context) async {
+    final formKey = GlobalKey<FormState>();
     final nameCtrl = TextEditingController();
     final amtCtrl = TextEditingController();
     final noteCtrl = TextEditingController();
+    final momoCtrl = TextEditingController();
+    final bankCtrl = TextEditingController();
+    final accountIds = <String, int>{};
+    final accounts = context.read<CashAccountProvider>().accounts;
     String category = 'advance_supplier';
     DateTime selectedDate = DateTime.now();
+    // Money given to a supplier, lent or invested usually leaves an account.
+    bool paidOut = true;
+
+    double amount() => PaymentSplit.amount(amtCtrl);
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           title: const Text('Add Receivable'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String>(
-                  initialValue: category,
-                  decoration: const InputDecoration(labelText: 'Category'),
-                  items: const [
-                    DropdownMenuItem(
-                        value: 'advance_supplier',
-                        child: Text('Advance to Supplier')),
-                    DropdownMenuItem(
-                        value: 'loan',
-                        child: Text('Money Lent')),
-                    DropdownMenuItem(
-                        value: 'investment',
-                        child: Text('Investment')),
-                  ],
-                  onChanged: (v) => setDialogState(() => category = v!),
-                ),
-                const SizedBox(height: 8),
-                TextFormField(
-                  controller: nameCtrl,
-                  decoration: const InputDecoration(
-                      labelText: 'Person / Company Name *'),
-                  autofocus: true,
-                ),
-                const SizedBox(height: 8),
-                TextFormField(
-                  controller: amtCtrl,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(
-                        RegExp(r'^\d+\.?\d{0,2}'))
-                  ],
-                  decoration: const InputDecoration(
-                      labelText: 'Amount *', suffixText: 'RWF'),
-                ),
-                const SizedBox(height: 8),
-                InkWell(
-                  onTap: () async {
-                    final picked = await showDatePicker(
-                      context: ctx,
-                      initialDate: selectedDate,
-                      firstDate: DateTime(2000),
-                      lastDate: DateTime.now(),
-                    );
-                    if (picked != null) {
-                      setDialogState(() => selectedDate = picked);
-                    }
-                  },
-                  borderRadius: BorderRadius.circular(8),
-                  child: InputDecorator(
-                    decoration: const InputDecoration(
-                      labelText: 'Date',
-                      prefixIcon: Icon(Icons.calendar_today_outlined),
-                      isDense: true,
-                    ),
-                    child: Text(formatDate(selectedDate)),
+          content: Form(
+            key: formKey,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<String>(
+                    initialValue: category,
+                    decoration: const InputDecoration(labelText: 'Category'),
+                    items: const [
+                      DropdownMenuItem(
+                          value: 'advance_supplier',
+                          child: Text('Advance to Supplier')),
+                      DropdownMenuItem(
+                          value: 'loan', child: Text('Money Lent')),
+                      DropdownMenuItem(
+                          value: 'investment', child: Text('Investment')),
+                    ],
+                    onChanged: (v) => setDialogState(() => category = v!),
                   ),
-                ),
-                const SizedBox(height: 8),
-                TextFormField(
-                  controller: noteCtrl,
-                  decoration:
-                      const InputDecoration(labelText: 'Note (optional)'),
-                ),
-              ],
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(
+                        labelText: 'Person / Company Name *'),
+                    textCapitalization: TextCapitalization.words,
+                    autofocus: true,
+                    validator: (v) => v == null || v.trim().isEmpty
+                        ? 'Enter who owes the money'
+                        : null,
+                  ),
+                  const SizedBox(height: 8),
+                  AmountField(
+                    controller: amtCtrl,
+                    label: 'Amount *',
+                    validator: (v) => (double.tryParse(v ?? '') ?? 0) <= 0
+                        ? 'Enter an amount greater than 0'
+                        : null,
+                    onChanged: (_) => setDialogState(() {}),
+                  ),
+                  const SizedBox(height: 8),
+                  InkWell(
+                    onTap: () async {
+                      final picked = await showDatePicker(
+                        context: ctx,
+                        initialDate: selectedDate,
+                        firstDate: DateTime(2000),
+                        lastDate: DateTime.now(),
+                      );
+                      if (picked != null) {
+                        setDialogState(() => selectedDate = picked);
+                      }
+                    },
+                    borderRadius: BorderRadius.circular(8),
+                    child: InputDecorator(
+                      decoration: const InputDecoration(
+                        labelText: 'Date',
+                        prefixIcon: Icon(Icons.calendar_today_outlined),
+                        isDense: true,
+                      ),
+                      child: Text(formatDate(selectedDate)),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    controller: noteCtrl,
+                    decoration:
+                        const InputDecoration(labelText: 'Note (optional)'),
+                  ),
+                  const SizedBox(height: 4),
+                  PaymentSplit(
+                    title: 'Paid from an account',
+                    total: amount(),
+                    useAccounts: paidOut,
+                    onUseAccountsChanged: (v) =>
+                        setDialogState(() => paidOut = v),
+                    momoCtrl: momoCtrl,
+                    bankCtrl: bankCtrl,
+                    accounts: accounts,
+                    accountIds: accountIds,
+                    onChanged: () => setDialogState(() {}),
+                  ),
+                ],
+              ),
             ),
           ),
           actions: [
@@ -196,8 +222,11 @@ class ReceivablesScreen extends StatelessWidget {
                 child: const Text('Cancel')),
             ElevatedButton(
               onPressed: () {
-                if (nameCtrl.text.trim().isEmpty) return;
-                if ((double.tryParse(amtCtrl.text) ?? 0) <= 0) return;
+                if (!formKey.currentState!.validate()) return;
+                if (paidOut &&
+                    PaymentSplit.cashOf(amount(), momoCtrl, bankCtrl) < 0) {
+                  return;
+                }
                 Navigator.pop(ctx, true);
               },
               child: const Text('Add'),
@@ -208,13 +237,26 @@ class ReceivablesScreen extends StatelessWidget {
     );
 
     if (confirmed != true || !context.mounted) return;
-    await context.read<ReceivableProvider>().createManual(
+    final messenger = ScaffoldMessenger.of(context);
+    final cashAccounts = context.read<CashAccountProvider>();
+    final ok = await context.read<ReceivableProvider>().createManual(
           debtorName: nameCtrl.text.trim(),
-          amount: double.parse(amtCtrl.text),
+          amount: amount(),
           category: category,
           date: selectedDate,
           note: noteCtrl.text.trim().isEmpty ? null : noteCtrl.text.trim(),
+          cashAmount:
+              paidOut ? PaymentSplit.cashOf(amount(), momoCtrl, bankCtrl) : 0,
+          momoAmount: paidOut ? PaymentSplit.amount(momoCtrl) : 0,
+          bankAmount: paidOut ? PaymentSplit.amount(bankCtrl) : 0,
+          accountIds: accountIds,
         );
+    if (ok) cashAccounts.load();
+    messenger.showSnackBar(SnackBar(
+      content: Text(ok
+          ? 'Receivable from ${nameCtrl.text.trim()} added'
+          : 'Could not add the receivable'),
+    ));
   }
 }
 

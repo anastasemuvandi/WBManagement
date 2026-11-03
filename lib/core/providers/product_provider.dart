@@ -1,5 +1,6 @@
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
+import 'package:sqflite/sqflite.dart' show Transaction;
 import '../database/database_helper.dart';
 import '../models/product.dart';
 import '../models/receivable.dart';
@@ -55,9 +56,43 @@ class ProductProvider extends ChangeNotifier {
     );
   }
 
-  Future<bool> addProduct(Product product) async {
+  /// Adds the product. Its initial stock, if any, is stocked in like a
+  /// restock and paid the same way (see [restock]), except that by default it
+  /// touches no account: it is often stock already on hand.
+  Future<bool> addProduct(
+    Product product, {
+    int? advanceReceivableId,
+    double? advanceAmount,
+    bool fromAccounts = false,
+    double momoAmount = 0,
+    double bankAmount = 0,
+    Map<String, int> accountIds = const {},
+  }) async {
     try {
-      await _db.insertProduct(product);
+      final dbRaw = await _db.database;
+      await dbRaw.transaction((txn) async {
+        final id = await txn.insert(
+            'products', product.copyWith(quantityInPieces: 0).toMap());
+        if (product.quantityInPieces > 0) {
+          await _stockIn(
+            txn,
+            productId: id,
+            note: 'Initial stock: ${product.quantityInPieces} pcs of '
+                '${product.name}',
+            productName: product.name,
+            quantity: product.quantityInPieces,
+            purchasePrice: product.defaultPurchasePrice,
+            sellingPrice: product.defaultSellingPrice,
+            advanceReceivableId: advanceReceivableId,
+            advanceAmount: advanceAmount,
+            fromAccounts: fromAccounts,
+            momoAmount: momoAmount,
+            bankAmount: bankAmount,
+            accountIds: accountIds,
+            when: DateTime.now(),
+          );
+        }
+      });
       await _fetch();
       notifyListeners();
       return true;
@@ -99,11 +134,12 @@ class ProductProvider extends ChangeNotifier {
   /// price. The product's default prices move to these, so the next restock
   /// and sale start from the latest prices.
   ///
-  /// The cost is paid first from the supplier advance [advanceReceivableId],
-  /// up to what is left of it, which is recorded as goods received against
-  /// it. The rest comes out of the accounts: [momoAmount] and [bankAmount]
-  /// by those methods and the remainder in cash, each from the account in
-  /// [accountIds], else the first of its method. Fails, saving nothing, when
+  /// The cost is paid first from the supplier advance [advanceReceivableId]:
+  /// [advanceAmount] of it, or when null the most it can cover, recorded as
+  /// goods received against it. With [fromAccounts], the rest comes out of the accounts:
+  /// [momoAmount] and [bankAmount] by those methods and the remainder in
+  /// cash, each from the account in [accountIds], else the first of its
+  /// method. Without it, no account is touched. Fails, saving nothing, when
   /// MoMo and bank are more than that rest. Callers reload the receivable and
   /// cash account providers afterwards.
   Future<bool> restock({
@@ -112,6 +148,8 @@ class ProductProvider extends ChangeNotifier {
     required double purchasePrice,
     required double sellingPrice,
     int? advanceReceivableId,
+    double? advanceAmount,
+    bool fromAccounts = true,
     double momoAmount = 0,
     double bankAmount = 0,
     Map<String, int> accountIds = const {},
@@ -119,102 +157,23 @@ class ProductProvider extends ChangeNotifier {
   }) async {
     try {
       final product = _products.firstWhere((p) => p.id == productId);
-      final when = date ?? DateTime.now();
-      final totalCost = quantity * purchasePrice;
       final dbRaw = await _db.database;
-      await dbRaw.transaction((txn) async {
-        Receivable? advance;
-        if (advanceReceivableId != null) {
-          final rows = await txn.query('receivables',
-              where: "id = ? AND category = 'advance_supplier'",
-              whereArgs: [advanceReceivableId]);
-          if (rows.isEmpty) throw StateError('Supplier advance not found');
-          advance = Receivable.fromMap(rows.first);
-        }
-        final fromAdvance = advance == null
-            ? 0.0
-            : advance.balance < totalCost
-                ? advance.balance
-                : totalCost;
-        final cashAmount = totalCost - fromAdvance - momoAmount - bankAmount;
-        if (momoAmount < 0 || bankAmount < 0 || cashAmount < -0.005) {
-          throw ArgumentError('MoMo and bank are more than is left to pay');
-        }
-
-        final batchId = await DatabaseHelper.addToBatch(
-          txn,
-          productId: productId,
-          purchasePrice: purchasePrice,
-          sellingPrice: sellingPrice,
-          quantity: quantity,
-        );
-        final entryId = await txn.insert(
-          'stock_entries',
-          StockEntry(
+      await dbRaw.transaction((txn) => _stockIn(
+            txn,
             productId: productId,
             productName: product.name,
-            date: when,
+            note: 'Restock: $quantity pcs of ${product.name}',
             quantity: quantity,
             purchasePrice: purchasePrice,
-            totalCost: totalCost,
-            batchId: batchId,
             sellingPrice: sellingPrice,
-            advanceReceivableId: fromAdvance > 0 ? advance!.id : null,
-            advanceAmount: fromAdvance,
-            cashAmount: cashAmount < 0 ? 0 : cashAmount,
+            advanceReceivableId: advanceReceivableId,
+            advanceAmount: advanceAmount,
+            fromAccounts: fromAccounts,
             momoAmount: momoAmount,
             bankAmount: bankAmount,
-          ).toMap(),
-        );
-
-        if (fromAdvance > 0) {
-          await txn.insert(
-            'receivable_payments',
-            ReceivablePayment(
-              receivableId: advance!.id!,
-              date: when,
-              amount: fromAdvance,
-              stockEntryId: entryId,
-            ).toMap(),
-          );
-          final balance = advance.balance - fromAdvance;
-          await txn.update(
-            'receivables',
-            advance
-                .copyWith(
-                  amountPaid: advance.amountPaid + fromAdvance,
-                  balance: balance < 0.005 ? 0 : balance,
-                  status: balance < 0.005 ? 'paid' : 'partial',
-                )
-                .toMap(),
-            where: 'id = ?',
-            whereArgs: [advance.id],
-          );
-        }
-
-        for (final (type, part) in [
-          ('cash', cashAmount),
-          ('momo', momoAmount),
-          ('bank', bankAmount),
-        ]) {
-          if (part <= 0.005) continue;
-          await DatabaseHelper.depositPayment(
-            txn,
-            type: type,
-            accountId: accountIds[type],
-            amount: part,
-            date: when,
-            note: 'Restock: $quantity pcs of ${product.name}',
-            withdraw: true,
-            stockEntryId: entryId,
-          );
-        }
-        await txn.rawUpdate(
-          'UPDATE products SET quantity_in_pieces = quantity_in_pieces + ?, '
-          'default_purchase_price = ?, default_selling_price = ? WHERE id = ?',
-          [quantity, purchasePrice, sellingPrice, productId],
-        );
-      });
+            accountIds: accountIds,
+            when: date ?? DateTime.now(),
+          ));
       await _fetch();
       notifyListeners();
       return true;
@@ -223,6 +182,125 @@ class ProductProvider extends ChangeNotifier {
       notifyListeners();
       return false;
     }
+  }
+
+  /// Within [txn], adds the stock to its batch, records the stock entry and
+  /// pays for it as [restock] describes; [note] labels its withdrawals.
+  static Future<void> _stockIn(
+    Transaction txn, {
+    required int productId,
+    required String productName,
+    required String note,
+    required int quantity,
+    required double purchasePrice,
+    required double sellingPrice,
+    required int? advanceReceivableId,
+    required double? advanceAmount,
+    required bool fromAccounts,
+    required double momoAmount,
+    required double bankAmount,
+    required Map<String, int> accountIds,
+    required DateTime when,
+  }) async {
+    final totalCost = quantity * purchasePrice;
+    if (!fromAccounts) momoAmount = bankAmount = 0;
+    Receivable? advance;
+    if (advanceReceivableId != null) {
+      final rows = await txn.query('receivables',
+          where: "id = ? AND category = 'advance_supplier'",
+          whereArgs: [advanceReceivableId]);
+      if (rows.isEmpty) throw StateError('Supplier advance not found');
+      advance = Receivable.fromMap(rows.first);
+    }
+    final maxFromAdvance = advance == null
+        ? 0.0
+        : advance.balance < totalCost
+            ? advance.balance
+            : totalCost;
+    final fromAdvance =
+        advance == null ? 0.0 : advanceAmount ?? maxFromAdvance;
+    if (fromAdvance < 0 || fromAdvance > maxFromAdvance + 0.005) {
+      throw ArgumentError('More taken from the advance than it can cover');
+    }
+    final cashAmount =
+        fromAccounts ? totalCost - fromAdvance - momoAmount - bankAmount : 0.0;
+    if (momoAmount < 0 || bankAmount < 0 || cashAmount < -0.005) {
+      throw ArgumentError('MoMo and bank are more than is left to pay');
+    }
+
+    final batchId = await DatabaseHelper.addToBatch(
+      txn,
+      productId: productId,
+      purchasePrice: purchasePrice,
+      sellingPrice: sellingPrice,
+      quantity: quantity,
+    );
+    final entryId = await txn.insert(
+      'stock_entries',
+      StockEntry(
+        productId: productId,
+        productName: productName,
+        date: when,
+        quantity: quantity,
+        purchasePrice: purchasePrice,
+        totalCost: totalCost,
+        batchId: batchId,
+        sellingPrice: sellingPrice,
+        advanceReceivableId: fromAdvance > 0 ? advance!.id : null,
+        advanceAmount: fromAdvance,
+        cashAmount: cashAmount < 0 ? 0 : cashAmount,
+        momoAmount: momoAmount,
+        bankAmount: bankAmount,
+      ).toMap(),
+    );
+
+    if (fromAdvance > 0) {
+      await txn.insert(
+        'receivable_payments',
+        ReceivablePayment(
+          receivableId: advance!.id!,
+          date: when,
+          amount: fromAdvance,
+          stockEntryId: entryId,
+        ).toMap(),
+      );
+      final balance = advance.balance - fromAdvance;
+      await txn.update(
+        'receivables',
+        advance
+            .copyWith(
+              amountPaid: advance.amountPaid + fromAdvance,
+              balance: balance < 0.005 ? 0 : balance,
+              status: balance < 0.005 ? 'paid' : 'partial',
+            )
+            .toMap(),
+        where: 'id = ?',
+        whereArgs: [advance.id],
+      );
+    }
+
+    for (final (type, part) in [
+      ('cash', cashAmount),
+      ('momo', momoAmount),
+      ('bank', bankAmount),
+    ]) {
+      if (part <= 0.005) continue;
+      await DatabaseHelper.depositPayment(
+        txn,
+        type: type,
+        accountId: accountIds[type],
+        amount: part,
+        date: when,
+        note: note,
+        withdraw: true,
+        stockEntryId: entryId,
+      );
+    }
+    await txn.rawUpdate(
+      'UPDATE products SET quantity_in_pieces = quantity_in_pieces + ?, '
+      'default_purchase_price = ?, default_selling_price = ? WHERE id = ?',
+      [quantity, purchasePrice, sellingPrice, productId],
+    );
   }
 
   Future<bool> deleteProduct(int id) async {

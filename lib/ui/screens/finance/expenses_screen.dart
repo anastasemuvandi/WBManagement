@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../core/providers/cash_account_provider.dart';
 import '../../../core/models/expense.dart';
 import '../../../core/providers/expense_provider.dart';
 import '../../../core/providers/dashboard_provider.dart';
@@ -71,7 +72,10 @@ class ExpensesScreen extends StatelessWidget {
     );
     if (confirmed) {
       await provider.deleteExpense(expense.id!);
-      if (context.mounted) context.read<DashboardProvider>().load();
+      if (context.mounted) {
+        context.read<DashboardProvider>().load();
+        context.read<CashAccountProvider>().load();
+      }
     }
   }
 }
@@ -110,6 +114,7 @@ class _ExpenseTile extends StatelessWidget {
         ),
         subtitle: Text(
           '${formatDate(expense.date)}  ·  ${capitalize(expense.type)}'
+          '${expense.paidFromAccounts ? '  ·  ${expense.methodsLabel}' : ''}'
           '${expense.note != null ? '  ·  ${expense.note}' : ''}',
           style: const TextStyle(fontSize: 11),
           overflow: TextOverflow.ellipsis,

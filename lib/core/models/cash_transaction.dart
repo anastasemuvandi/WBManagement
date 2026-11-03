@@ -12,12 +12,15 @@ class CashTransaction {
   final String? reason;
   // Set when the transaction is a sale's payment, a debt repayment, a
   // restock's payment, money received with a payable or a payable repayment,
-  // so deleting the sale or payable can undo it.
+  // money given out as a receivable or an expense paid, so deleting the
+  // sale, payable or expense can undo it.
   final int? saleId;
   final int? receivablePaymentId;
   final int? stockEntryId;
   final int? payableId;
   final int? payablePaymentId;
+  final int? receivableId;
+  final int? expenseId;
 
   const CashTransaction({
     this.id,
@@ -32,6 +35,8 @@ class CashTransaction {
     this.stockEntryId,
     this.payableId,
     this.payablePaymentId,
+    this.receivableId,
+    this.expenseId,
   });
 
   bool get isDeposit => type == 'deposit';
@@ -53,6 +58,8 @@ class CashTransaction {
     int? stockEntryId,
     int? payableId,
     int? payablePaymentId,
+    int? receivableId,
+    int? expenseId,
   }) =>
       CashTransaction(
         id: id ?? this.id,
@@ -67,6 +74,8 @@ class CashTransaction {
         stockEntryId: stockEntryId ?? this.stockEntryId,
         payableId: payableId ?? this.payableId,
         payablePaymentId: payablePaymentId ?? this.payablePaymentId,
+        receivableId: receivableId ?? this.receivableId,
+        expenseId: expenseId ?? this.expenseId,
       );
 
   factory CashTransaction.fromMap(Map<String, dynamic> map) => CashTransaction(
@@ -82,6 +91,8 @@ class CashTransaction {
         stockEntryId: map['stock_entry_id'] as int?,
         payableId: map['payable_id'] as int?,
         payablePaymentId: map['payable_payment_id'] as int?,
+        receivableId: map['receivable_id'] as int?,
+        expenseId: map['expense_id'] as int?,
       );
 
   Map<String, dynamic> toMap() => {
@@ -97,5 +108,7 @@ class CashTransaction {
         'stock_entry_id': stockEntryId,
         'payable_id': payableId,
         'payable_payment_id': payablePaymentId,
+        'receivable_id': receivableId,
+        'expense_id': expenseId,
       };
 }

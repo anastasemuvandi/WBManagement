@@ -2,8 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../../core/models/product.dart';
+import '../../../core/providers/cash_account_provider.dart';
 import '../../../core/providers/product_provider.dart';
+import '../../../core/providers/receivable_provider.dart';
 import '../../../core/constants.dart';
+import '../../../core/utils/formatters.dart';
+import '../../widgets/stock_payment_section.dart';
 
 class ProductFormScreen extends StatefulWidget {
   final Product? product;
@@ -22,6 +26,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   late final TextEditingController _sellPriceCtrl;
   late final TextEditingController _thresholdCtrl;
   late final TextEditingController _initialStockCtrl;
+  // How a new product's initial stock is paid for.
+  final _payment = StockPayment();
   bool _saving = false;
 
   bool get _isEdit => widget.product != null;
@@ -50,11 +56,26 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     _sellPriceCtrl.dispose();
     _thresholdCtrl.dispose();
     _initialStockCtrl.dispose();
+    _payment.dispose();
     super.dispose();
   }
 
+  /// What a new product's initial stock cost.
+  double get _initialCost =>
+      (int.tryParse(_initialStockCtrl.text) ?? 0) *
+      (double.tryParse(_buyPriceCtrl.text) ?? 0);
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
+    final advance = _payment
+        .advanceIn(context.read<ReceivableProvider>().openSupplierAdvances);
+    if (!_isEdit && _payment.cash(advance, _initialCost) < -0.005) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('MoMo and bank are more than is left to pay')),
+      );
+      return;
+    }
     setState(() => _saving = true);
 
     final p = widget.product;
@@ -76,13 +97,28 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     );
 
     final provider = context.read<ProductProvider>();
+    final paid = _initialCost > 0;
     final ok = _isEdit
         ? await provider.updateProduct(product)
-        : await provider.addProduct(product);
+        : await provider.addProduct(
+            product,
+            advanceReceivableId: paid ? advance?.id : null,
+            advanceAmount: _payment.typedAdvance,
+            fromAccounts: paid && _payment.fromAccounts,
+            momoAmount: _payment.momo,
+            bankAmount: _payment.bank,
+            accountIds: _payment.accountIds,
+          );
 
     setState(() => _saving = false);
 
-    if (ok && mounted) Navigator.pop(context);
+    if (ok && mounted) {
+      if (paid) {
+        context.read<ReceivableProvider>().load();
+        context.read<CashAccountProvider>().load();
+      }
+      Navigator.pop(context);
+    }
   }
 
   @override
@@ -143,6 +179,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                       // Stock on hand keeps the prices of its own batch.
                       helperText: _isEdit ? 'Default for next restock' : null,
                     ),
+                    onChanged: (_) => setState(() {}),
                     validator: (v) => v == null || v.isEmpty
                         ? 'Required'
                         : null,
@@ -194,6 +231,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                       decoration: const InputDecoration(
                         labelText: 'Initial Stock (pcs)',
                       ),
+                      onChanged: (_) => setState(() {}),
                     ),
                   ),
                 if (!_isEdit) const SizedBox(width: 12),
@@ -217,6 +255,40 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                 ),
               ],
             ),
+            if (!_isEdit && _initialCost > 0) ...[
+              const SizedBox(height: 16),
+              Card(
+                color: Colors.blue.shade50,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Initial Stock Cost:',
+                          style: TextStyle(fontWeight: FontWeight.w600)),
+                      Text(
+                        formatCurrency(_initialCost),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                          color: Colors.blue,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              StockPaymentSection(
+                total: _initialCost,
+                payment: _payment,
+                advances:
+                    context.watch<ReceivableProvider>().openSupplierAdvances,
+                accounts: context.watch<CashAccountProvider>().accounts,
+                allowNoAccount: true,
+                onChanged: () => setState(() {}),
+              ),
+            ],
             const SizedBox(height: 32),
             ElevatedButton(
               onPressed: _saving ? null : _save,

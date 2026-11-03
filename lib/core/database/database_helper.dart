@@ -117,7 +117,10 @@ class DatabaseHelper {
         category TEXT NOT NULL,
         type TEXT NOT NULL DEFAULT 'operating',
         amount REAL NOT NULL,
-        note TEXT
+        note TEXT,
+        cash_amount REAL NOT NULL DEFAULT 0,
+        momo_amount REAL NOT NULL DEFAULT 0,
+        bank_amount REAL NOT NULL DEFAULT 0
       )
     ''');
 
@@ -217,6 +220,8 @@ class DatabaseHelper {
         stock_entry_id INTEGER,
         payable_id INTEGER,
         payable_payment_id INTEGER,
+        receivable_id INTEGER,
+        expense_id INTEGER,
         FOREIGN KEY (account_id) REFERENCES cash_accounts(id)
       )
     ''');
@@ -363,6 +368,19 @@ class DatabaseHelper {
     if (oldVersion < 9) {
       await db.execute('ALTER TABLE cash_transactions ADD COLUMN reason TEXT');
     }
+    if (oldVersion < 10) {
+      await db.execute(
+          'ALTER TABLE cash_transactions ADD COLUMN receivable_id INTEGER');
+    }
+    if (oldVersion < 11) {
+      // Earlier expenses never left an account.
+      for (final column in ['cash_amount', 'momo_amount', 'bank_amount']) {
+        await db.execute('ALTER TABLE expenses '
+            'ADD COLUMN $column REAL NOT NULL DEFAULT 0');
+      }
+      await db.execute(
+          'ALTER TABLE cash_transactions ADD COLUMN expense_id INTEGER');
+    }
   }
 
   Future<void> _createCustomersTable(Database db) async {
@@ -391,25 +409,6 @@ class DatabaseHelper {
   }
 
   // ─── Products ───────────────────────────────────────────────────────────────
-
-  /// Inserts the product and, when it starts with stock, the batch holding
-  /// that stock at the product's default prices.
-  Future<int> insertProduct(Product product) async {
-    final db = await database;
-    return db.transaction((txn) async {
-      final id = await txn.insert('products', product.toMap());
-      if (product.quantityInPieces > 0) {
-        await addToBatch(
-          txn,
-          productId: id,
-          purchasePrice: product.defaultPurchasePrice,
-          sellingPrice: product.defaultSellingPrice,
-          quantity: product.quantityInPieces,
-        );
-      }
-      return id;
-    });
-  }
 
   Future<List<Product>> getProducts({bool activeOnly = false}) async {
     final db = await database;
@@ -1107,6 +1106,8 @@ class DatabaseHelper {
     int? stockEntryId,
     int? payableId,
     int? payablePaymentId,
+    int? receivableId,
+    int? expenseId,
   }) async {
     var id = accountId;
     if (id == null) {
@@ -1142,12 +1143,30 @@ class DatabaseHelper {
         stockEntryId: stockEntryId,
         payableId: payableId,
         payablePaymentId: payablePaymentId,
+        receivableId: receivableId,
+        expenseId: expenseId,
       ).toMap(),
     );
     await db.rawUpdate(
       'UPDATE cash_accounts SET balance = balance + ? WHERE id = ?',
       [withdraw ? -amount : amount, id],
     );
+  }
+
+  /// Undoes an expense's withdrawals, putting the money back into their
+  /// accounts.
+  static Future<void> reverseExpensePayments(
+      DatabaseExecutor db, int expenseId) async {
+    final rows = await db.query('cash_transactions',
+        where: 'expense_id = ?', whereArgs: [expenseId]);
+    for (final tx in rows.map(CashTransaction.fromMap)) {
+      await db.rawUpdate(
+        'UPDATE cash_accounts SET balance = balance - ? WHERE id = ?',
+        [tx.isDeposit ? tx.amount : -tx.amount, tx.accountId],
+      );
+    }
+    await db.delete('cash_transactions',
+        where: 'expense_id = ?', whereArgs: [expenseId]);
   }
 
   /// Takes a sale's deposits back out of their accounts, together with those

@@ -11,6 +11,7 @@ class AmountField extends StatelessWidget {
   final FocusNode? focusNode;
   // Replaces the [required] check when given.
   final FormFieldValidator<String>? validator;
+  final AutovalidateMode? autovalidateMode;
 
   const AmountField({
     super.key,
@@ -21,6 +22,7 @@ class AmountField extends StatelessWidget {
     this.onChanged,
     this.focusNode,
     this.validator,
+    this.autovalidateMode,
   });
 
   @override
@@ -37,6 +39,7 @@ class AmountField extends StatelessWidget {
         hintText: hint ?? '0',
         suffixText: kCurrencySymbol,
       ),
+      autovalidateMode: autovalidateMode,
       validator: validator ??
           (required
           ? (v) {

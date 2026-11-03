@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../../core/models/expense.dart';
+import '../../../core/providers/cash_account_provider.dart';
 import '../../../core/providers/expense_provider.dart';
 import '../../../core/constants.dart';
 import '../../../core/utils/formatters.dart';
+import '../../widgets/payment_split.dart';
 
 class ExpenseFormScreen extends StatefulWidget {
   final Expense? expense;
@@ -22,6 +24,11 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
   late DateTime _date;
   final _amountCtrl = TextEditingController();
   final _noteCtrl = TextEditingController();
+  final _momoCtrl = TextEditingController();
+  final _bankCtrl = TextEditingController();
+  final _accountIds = <String, int>{};
+  // Off when the expense was paid outside the accounts.
+  bool _fromAccounts = true;
   bool _saving = false;
 
   bool get _isEdit => widget.expense != null;
@@ -36,17 +43,35 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     _amountCtrl.text =
         e != null ? e.amount.toStringAsFixed(0) : '';
     _noteCtrl.text = e?.note ?? '';
+    if (e != null) {
+      _fromAccounts = e.paidFromAccounts;
+      if (e.momoAmount > 0) _momoCtrl.text = e.momoAmount.toStringAsFixed(0);
+      if (e.bankAmount > 0) _bankCtrl.text = e.bankAmount.toStringAsFixed(0);
+    }
   }
+
+  double get _amount => double.tryParse(_amountCtrl.text) ?? 0;
+  double get _cash =>
+      _fromAccounts ? PaymentSplit.cashOf(_amount, _momoCtrl, _bankCtrl) : 0;
 
   @override
   void dispose() {
     _amountCtrl.dispose();
     _noteCtrl.dispose();
+    _momoCtrl.dispose();
+    _bankCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_cash < -0.005) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('MoMo and bank are more than the amount')),
+      );
+      return;
+    }
     setState(() => _saving = true);
 
     final expense = Expense(
@@ -56,15 +81,21 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
       type: _type,
       amount: double.parse(_amountCtrl.text),
       note: _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
+      cashAmount: _cash,
+      momoAmount: _fromAccounts ? PaymentSplit.amount(_momoCtrl) : 0,
+      bankAmount: _fromAccounts ? PaymentSplit.amount(_bankCtrl) : 0,
     );
 
     final provider = context.read<ExpenseProvider>();
     final ok = _isEdit
-        ? await provider.updateExpense(expense)
-        : await provider.addExpense(expense);
+        ? await provider.updateExpense(expense, accountIds: _accountIds)
+        : await provider.addExpense(expense, accountIds: _accountIds);
 
     setState(() => _saving = false);
-    if (ok && mounted) Navigator.pop(context);
+    if (ok && mounted) {
+      context.read<CashAccountProvider>().load();
+      Navigator.pop(context);
+    }
   }
 
   @override
@@ -154,6 +185,19 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                 }
                 return null;
               },
+              onChanged: (_) => setState(() {}),
+            ),
+            const SizedBox(height: 4),
+            PaymentSplit(
+              title: 'Paid from an account',
+              total: _amount,
+              useAccounts: _fromAccounts,
+              onUseAccountsChanged: (v) => setState(() => _fromAccounts = v),
+              momoCtrl: _momoCtrl,
+              bankCtrl: _bankCtrl,
+              accounts: context.watch<CashAccountProvider>().accounts,
+              accountIds: _accountIds,
+              onChanged: () => setState(() {}),
             ),
             const SizedBox(height: 12),
 

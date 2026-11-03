@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:sqflite/sqflite.dart' show DatabaseExecutor;
 import '../database/database_helper.dart';
 import '../models/expense.dart';
 
@@ -36,9 +37,23 @@ class ExpenseProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<bool> addExpense(Expense expense) async {
+  /// Adds the expense and takes its cash, MoMo and bank parts out of those
+  /// accounts — the one in [accountIds] for each, else the first of its
+  /// method. All zero touches no account. Fails, saving nothing, when the
+  /// parts are more than the amount. Callers reload the cash account provider
+  /// afterwards.
+  Future<bool> addExpense(
+    Expense expense, {
+    Map<String, int> accountIds = const {},
+  }) async {
     try {
-      final id = await _db.insertExpense(expense);
+      _checkParts(expense);
+      final dbRaw = await _db.database;
+      final id = await dbRaw.transaction((txn) async {
+        final id = await txn.insert('expenses', expense.toMap());
+        await _payFromAccounts(txn, expense.copyWith(id: id), accountIds);
+        return id;
+      });
       _expenses.insert(0, expense.copyWith(id: id));
       notifyListeners();
       return true;
@@ -49,9 +64,21 @@ class ExpenseProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> updateExpense(Expense expense) async {
+  /// Updates the expense, replacing what it took out of the accounts with its
+  /// new parts.
+  Future<bool> updateExpense(
+    Expense expense, {
+    Map<String, int> accountIds = const {},
+  }) async {
     try {
-      await _db.updateExpense(expense);
+      _checkParts(expense);
+      final dbRaw = await _db.database;
+      await dbRaw.transaction((txn) async {
+        await DatabaseHelper.reverseExpensePayments(txn, expense.id!);
+        await txn.update('expenses', expense.toMap(),
+            where: 'id = ?', whereArgs: [expense.id]);
+        await _payFromAccounts(txn, expense, accountIds);
+      });
       final idx = _expenses.indexWhere((e) => e.id == expense.id);
       if (idx != -1) _expenses[idx] = expense;
       notifyListeners();
@@ -63,9 +90,14 @@ class ExpenseProvider extends ChangeNotifier {
     }
   }
 
+  /// Deletes the expense and puts what it took out back into its accounts.
   Future<bool> deleteExpense(int id) async {
     try {
-      await _db.deleteExpense(id);
+      final dbRaw = await _db.database;
+      await dbRaw.transaction((txn) async {
+        await DatabaseHelper.reverseExpensePayments(txn, id);
+        await txn.delete('expenses', where: 'id = ?', whereArgs: [id]);
+      });
       _expenses.removeWhere((e) => e.id == id);
       notifyListeners();
       return true;
@@ -73,6 +105,36 @@ class ExpenseProvider extends ChangeNotifier {
       _error = e.toString();
       notifyListeners();
       return false;
+    }
+  }
+
+  static void _checkParts(Expense e) {
+    if (e.cashAmount < 0 ||
+        e.momoAmount < 0 ||
+        e.bankAmount < 0 ||
+        e.cashAmount + e.momoAmount + e.bankAmount > e.amount + 0.005) {
+      throw ArgumentError('Paid more than the expense');
+    }
+  }
+
+  static Future<void> _payFromAccounts(
+      DatabaseExecutor txn, Expense e, Map<String, int> accountIds) async {
+    for (final (type, part) in [
+      ('cash', e.cashAmount),
+      ('momo', e.momoAmount),
+      ('bank', e.bankAmount),
+    ]) {
+      if (part <= 0) continue;
+      await DatabaseHelper.depositPayment(
+        txn,
+        type: type,
+        accountId: accountIds[type],
+        amount: part,
+        date: e.date,
+        note: 'Expense: ${e.category}',
+        withdraw: true,
+        expenseId: e.id,
+      );
     }
   }
 

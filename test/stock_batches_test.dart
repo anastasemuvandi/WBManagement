@@ -109,8 +109,10 @@ void main() {
     final batch = products.batchesFor(plank.id!).single;
     expect(batch.quantity, 15);
     expect(batch.sellingPrice, 7500);
+    // The initial stock and the restock, both in the same batch.
     final history = await products.getStockHistory(plank.id!);
-    expect(history.single.batchId, batch.id);
+    expect(history.map((e) => (e.quantity, e.batchId)),
+        unorderedEquals([(10, batch.id), (5, batch.id)]));
   });
 
   test('a sale draws from its batch and is costed at that batch', () async {
@@ -288,6 +290,12 @@ void main() {
               CREATE TABLE payable_payments (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 payable_id INTEGER NOT NULL
+              )
+            ''');
+            await db.execute('''
+              CREATE TABLE expenses (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                amount REAL NOT NULL
               )
             ''');
             // Deleting a sale also clears its debt records.

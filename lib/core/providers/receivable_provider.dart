@@ -50,12 +50,23 @@ class ReceivableProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Adds a receivable not tied to a sale: an advance to a supplier, money
+  /// lent or an investment. The money given out is taken out of the
+  /// accounts: [momoAmount] and [bankAmount] by those methods and
+  /// [cashAmount] in cash, each from the account in [accountIds], else the
+  /// first of its method. All zero touches no account. Fails, saving nothing,
+  /// when the parts are more than [amount]. Callers reload the cash account
+  /// provider afterwards.
   Future<bool> createManual({
     required String debtorName,
     required double amount,
     required String category,
     required DateTime date,
     String? note,
+    double cashAmount = 0,
+    double momoAmount = 0,
+    double bankAmount = 0,
+    Map<String, int> accountIds = const {},
   }) async {
     final receivable = Receivable(
       debtorName: debtorName,
@@ -67,7 +78,43 @@ class ReceivableProvider extends ChangeNotifier {
       category: category,
       note: note,
     );
-    return addReceivable(receivable);
+    try {
+      if (cashAmount < 0 ||
+          momoAmount < 0 ||
+          bankAmount < 0 ||
+          cashAmount + momoAmount + bankAmount > amount + 0.005) {
+        throw ArgumentError('Paid out more than the amount');
+      }
+      final dbRaw = await _db.database;
+      final id = await dbRaw.transaction((txn) async {
+        final id = await txn.insert('receivables', receivable.toMap());
+        for (final (type, part) in [
+          ('cash', cashAmount),
+          ('momo', momoAmount),
+          ('bank', bankAmount),
+        ]) {
+          if (part <= 0) continue;
+          await DatabaseHelper.depositPayment(
+            txn,
+            type: type,
+            accountId: accountIds[type],
+            amount: part,
+            date: date,
+            note: '${receivable.categoryLabel}: $debtorName',
+            withdraw: true,
+            receivableId: id,
+          );
+        }
+        return id;
+      });
+      _receivables.insert(0, receivable.copyWith(id: id));
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _error = e.toString();
+      notifyListeners();
+      return false;
+    }
   }
 
   Future<bool> addReceivable(Receivable receivable) async {

@@ -5,10 +5,12 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:wb_management/core/database/database_helper.dart';
 import 'package:wb_management/core/models/cash_account.dart';
+import 'package:wb_management/core/models/expense.dart';
 import 'package:wb_management/core/models/payable.dart';
 import 'package:wb_management/core/models/product.dart';
 import 'package:wb_management/core/models/sale.dart';
 import 'package:wb_management/core/models/sale_item.dart';
+import 'package:wb_management/core/providers/expense_provider.dart';
 import 'package:wb_management/core/providers/payable_provider.dart';
 import 'package:wb_management/core/providers/product_provider.dart';
 import 'package:wb_management/core/providers/receivable_provider.dart';
@@ -297,6 +299,7 @@ void main() {
     /// Restocks 4 planks at 6,000 RWF: 24,000 RWF.
     Future<bool> restock({
       int? advanceId,
+      double? fromAdvance,
       double momo = 0,
       double bank = 0,
     }) =>
@@ -306,6 +309,7 @@ void main() {
           purchasePrice: 6000,
           sellingPrice: 8000,
           advanceReceivableId: advanceId,
+          advanceAmount: fromAdvance,
           momoAmount: momo,
           bankAmount: bank,
         );
@@ -324,9 +328,10 @@ void main() {
       expect(await restock(momo: 4000), isTrue);
 
       expect(await balancesByType(), {'cash': -20000.0, 'momo': -4000.0});
+      // Newest first: the restock, after the product's initial stock.
       final entry = (await products.getStockHistory(
               products.products.single.id!))
-          .single;
+          .first;
       expect((entry.cashAmount, entry.momoAmount, entry.advanceAmount),
           (20000.0, 4000.0, 0.0));
       final cashTx = (await DatabaseHelper().getCashTransactions(
@@ -360,11 +365,41 @@ void main() {
       final advance = (await DatabaseHelper().getReceivable(advanceId))!;
       expect((advance.balance, advance.status), (0.0, 'paid'));
       expect(await balancesByType(), {'bank': -14000.0});
+      // Newest first: the restock, after the product's initial stock.
       final entry = (await products.getStockHistory(
               products.products.single.id!))
-          .single;
+          .first;
       expect((entry.advanceReceivableId, entry.advanceAmount, entry.bankAmount),
           (advanceId, 10000.0, 14000.0));
+    });
+
+    test('can take only part of an advance and pay the rest by account',
+        () async {
+      final advanceId = await giveAdvance(50000);
+
+      expect(
+          await restock(advanceId: advanceId, fromAdvance: 10000, momo: 4000),
+          isTrue);
+
+      final advance = (await DatabaseHelper().getReceivable(advanceId))!;
+      expect((advance.balance, advance.status), (40000.0, 'partial'));
+      expect(await balancesByType(), {'cash': -10000.0, 'momo': -4000.0});
+      final entry = (await products.getStockHistory(
+              products.products.single.id!))
+          .first;
+      expect((entry.advanceAmount, entry.cashAmount, entry.momoAmount),
+          (10000.0, 10000.0, 4000.0));
+    });
+
+    test('more from the advance than it can cover saves nothing', () async {
+      final advanceId = await giveAdvance(20000);
+
+      expect(await restock(advanceId: advanceId, fromAdvance: 20001), isFalse);
+
+      expect((await DatabaseHelper().getReceivable(advanceId))!.balance, 20000);
+      expect(await DatabaseHelper().getCashAccounts(), isEmpty);
+      await products.load();
+      expect(products.products.single.quantityInPieces, 20);
     });
 
     test('MoMo and bank above what is left to pay save nothing', () async {
@@ -488,6 +523,163 @@ void main() {
 
       expect(await balancesByType(), {'cash': 0.0});
       expect(await DatabaseHelper().getPayablePayments(id), isEmpty);
+    });
+  });
+
+  group('manual receivables', () {
+    Future<bool> give({double cash = 0, double momo = 0, double bank = 0}) =>
+        ReceivableProvider().createManual(
+          debtorName: 'Kigali Timber Ltd',
+          amount: 50000,
+          category: 'advance_supplier',
+          date: DateTime.now(),
+          cashAmount: cash,
+          momoAmount: momo,
+          bankAmount: bank,
+        );
+
+    test('money given out comes out of the accounts', () async {
+      expect(await give(cash: 20000, momo: 30000), isTrue);
+
+      expect(await balancesByType(), {'cash': -20000.0, 'momo': -30000.0});
+      final receivable = (await DatabaseHelper().getReceivables()).single;
+      expect(receivable.balance, 50000);
+      final momoAccount = (await DatabaseHelper().getCashAccounts())
+          .firstWhere((a) => a.type == 'momo');
+      final tx =
+          (await DatabaseHelper().getCashTransactions(momoAccount.id!)).single;
+      expect((tx.type, tx.receivableId, tx.note),
+          ('withdrawal', receivable.id, 'Advance to Supplier: Kigali Timber Ltd'));
+    });
+
+    test('with no account touch no balance', () async {
+      expect(await give(), isTrue);
+
+      expect(await DatabaseHelper().getCashAccounts(), isEmpty);
+      expect(await DatabaseHelper().getReceivables(), hasLength(1));
+    });
+
+    test('paying out more than the amount saves nothing', () async {
+      expect(await give(cash: 30000, bank: 30000), isFalse);
+
+      expect(await DatabaseHelper().getReceivables(), isEmpty);
+      expect(await DatabaseHelper().getCashAccounts(), isEmpty);
+    });
+  });
+
+  group('initial stock payments', () {
+    // 10 beams at 3,000 RWF: 30,000 RWF.
+    Future<bool> addBeam({
+      int? advanceId,
+      bool fromAccounts = false,
+      double momo = 0,
+    }) =>
+        products.addProduct(
+          const Product(
+            name: 'Oak Beam',
+            defaultPurchasePrice: 3000,
+            defaultSellingPrice: 4500,
+            quantityInPieces: 10,
+          ),
+          advanceReceivableId: advanceId,
+          fromAccounts: fromAccounts,
+          momoAmount: momo,
+        );
+
+    Product beam() => products.products.firstWhere((p) => p.name == 'Oak Beam');
+
+    test('touch no account by default', () async {
+      expect(await addBeam(), isTrue);
+
+      expect(await DatabaseHelper().getCashAccounts(), isEmpty);
+      expect(beam().quantityInPieces, 10);
+      expect(products.batchesFor(beam().id!).single.quantity, 10);
+      final entry = (await products.getStockHistory(beam().id!)).single;
+      expect((entry.totalCost, entry.cashAmount), (30000.0, 0.0));
+    });
+
+    test('can be paid from the accounts', () async {
+      expect(await addBeam(fromAccounts: true, momo: 10000), isTrue);
+
+      expect(await balancesByType(), {'cash': -20000.0, 'momo': -10000.0});
+    });
+
+    test('can be paid from a supplier advance, the rest by account',
+        () async {
+      await ReceivableProvider().createManual(
+        debtorName: 'Kigali Timber Ltd',
+        amount: 25000,
+        category: 'advance_supplier',
+        date: DateTime.now(),
+      );
+      final advanceId = (await DatabaseHelper().getReceivables()).single.id!;
+
+      expect(await addBeam(advanceId: advanceId, fromAccounts: true), isTrue);
+
+      expect((await DatabaseHelper().getReceivable(advanceId))!.status, 'paid');
+      expect(await balancesByType(), {'cash': -5000.0});
+    });
+
+    test('MoMo above the cost saves nothing, not even the product', () async {
+      expect(await addBeam(fromAccounts: true, momo: 30001), isFalse);
+
+      await products.load();
+      expect(products.products.where((p) => p.name == 'Oak Beam'), isEmpty);
+      expect(await DatabaseHelper().getCashAccounts(), isEmpty);
+    });
+  });
+
+  group('expenses', () {
+    Expense rent({double cash = 0, double momo = 0, double bank = 0}) =>
+        Expense(
+          date: DateTime.now(),
+          category: 'Rent',
+          type: 'operating',
+          amount: 50000,
+          cashAmount: cash,
+          momoAmount: momo,
+          bankAmount: bank,
+        );
+
+    test('paid from the accounts come out of them', () async {
+      expect(await ExpenseProvider().addExpense(rent(cash: 20000, bank: 30000)),
+          isTrue);
+
+      expect(await balancesByType(), {'cash': -20000.0, 'bank': -30000.0});
+      expect((await DatabaseHelper().getExpenses()).single.methodsLabel,
+          'Cash + Bank');
+    });
+
+    test('paid outside the accounts touch no balance', () async {
+      expect(await ExpenseProvider().addExpense(rent()), isTrue);
+
+      expect(await DatabaseHelper().getCashAccounts(), isEmpty);
+    });
+
+    test('paying more than the amount saves nothing', () async {
+      expect(await ExpenseProvider().addExpense(rent(cash: 40000, momo: 20000)),
+          isFalse);
+
+      expect(await DatabaseHelper().getExpenses(), isEmpty);
+      expect(await DatabaseHelper().getCashAccounts(), isEmpty);
+    });
+
+    test('editing replaces what was paid, deleting puts it back', () async {
+      final provider = ExpenseProvider();
+      await provider.addExpense(rent(cash: 50000));
+      final saved = (await DatabaseHelper().getExpenses()).single;
+
+      expect(
+          await provider.updateExpense(
+              saved.copyWith(cashAmount: 10000, momoAmount: 40000)),
+          isTrue);
+      expect(await balancesByType(), {'cash': -10000.0, 'momo': -40000.0});
+
+      expect(await provider.deleteExpense(saved.id!), isTrue);
+      expect(await balancesByType(), {'cash': 0.0, 'momo': 0.0});
+      for (final a in await DatabaseHelper().getCashAccounts()) {
+        expect(await DatabaseHelper().getCashTransactions(a.id!), isEmpty);
+      }
     });
   });
 }
