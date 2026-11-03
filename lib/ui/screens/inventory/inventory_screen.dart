@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/models/product.dart';
+import '../../../core/models/stock_batch.dart';
 import '../../../core/providers/product_provider.dart';
 import '../../../core/providers/dashboard_provider.dart';
 import '../../../core/utils/formatters.dart';
@@ -86,6 +87,8 @@ class InventoryScreen extends StatelessWidget {
                   const SectionHeader(title: 'LOW STOCK ALERT'),
                   ...provider.lowStockProducts.map((p) => _ProductTile(
                         product: p,
+                        batches: provider.batchesFor(p.id!),
+                        stockValue: provider.stockValueOf(p),
                         highlight: true,
                         onRestock: () => _openRestock(context, p),
                       )),
@@ -116,6 +119,8 @@ class InventoryScreen extends StatelessWidget {
                 else
                   ...active.map((p) => _ProductTile(
                         product: p,
+                        batches: provider.batchesFor(p.id!),
+                        stockValue: provider.stockValueOf(p),
                         highlight: false,
                         onRestock: () => _openRestock(context, p),
                       )),
@@ -148,11 +153,15 @@ class InventoryScreen extends StatelessWidget {
 
 class _ProductTile extends StatelessWidget {
   final Product product;
+  final List<StockBatch> batches;
+  final double stockValue;
   final bool highlight;
   final VoidCallback onRestock;
 
   const _ProductTile({
     required this.product,
+    required this.batches,
+    required this.stockValue,
     required this.highlight,
     required this.onRestock,
   });
@@ -224,11 +233,19 @@ class _ProductTile extends StatelessWidget {
                       ),
                     ],
                   ),
-                  Text(
-                    'Sell: ${formatCurrency(product.defaultSellingPrice)}  ·  Buy: ${formatCurrency(product.defaultPurchasePrice)}',
-                    style: TextStyle(
-                        fontSize: 11, color: Colors.grey.shade500),
-                  ),
+                  if (batches.length > 1)
+                    // Stock bought at different prices, one line per price.
+                    ...batches.map((b) => Text(
+                          '${b.quantity} pcs  ·  Buy: ${formatCurrency(b.purchasePrice)}  ·  Sell: ${formatCurrency(b.sellingPrice)}',
+                          style: TextStyle(
+                              fontSize: 11, color: Colors.grey.shade500),
+                        ))
+                  else
+                    Text(
+                      'Sell: ${formatCurrency(batches.firstOrNull?.sellingPrice ?? product.defaultSellingPrice)}  ·  Buy: ${formatCurrency(batches.firstOrNull?.purchasePrice ?? product.defaultPurchasePrice)}',
+                      style: TextStyle(
+                          fontSize: 11, color: Colors.grey.shade500),
+                    ),
                 ],
               ),
             ),
@@ -236,7 +253,7 @@ class _ProductTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  formatCurrency(product.stockValue),
+                  formatCurrency(stockValue),
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     color: AppTheme.primaryColor,

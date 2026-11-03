@@ -6,6 +6,10 @@ class SaleItem {
   final int quantity;
   final double unitPrice;
   final double lineTotal;
+  // The batch the pieces came from and its purchase price at the time of the
+  // sale. Null on sales recorded before price batches existed.
+  final int? batchId;
+  final double? unitCost;
 
   const SaleItem({
     this.id,
@@ -15,6 +19,8 @@ class SaleItem {
     required this.quantity,
     required this.unitPrice,
     required this.lineTotal,
+    this.batchId,
+    this.unitCost,
   });
 
   SaleItem copyWith({
@@ -25,6 +31,8 @@ class SaleItem {
     int? quantity,
     double? unitPrice,
     double? lineTotal,
+    int? batchId,
+    double? unitCost,
   }) =>
       SaleItem(
         id: id ?? this.id,
@@ -34,6 +42,8 @@ class SaleItem {
         quantity: quantity ?? this.quantity,
         unitPrice: unitPrice ?? this.unitPrice,
         lineTotal: lineTotal ?? this.lineTotal,
+        batchId: batchId ?? this.batchId,
+        unitCost: unitCost ?? this.unitCost,
       );
 
   factory SaleItem.fromMap(Map<String, dynamic> map) => SaleItem(
@@ -44,6 +54,8 @@ class SaleItem {
         quantity: map['quantity'] as int,
         unitPrice: (map['unit_price'] as num).toDouble(),
         lineTotal: (map['line_total'] as num).toDouble(),
+        batchId: map['batch_id'] as int?,
+        unitCost: (map['unit_cost'] as num?)?.toDouble(),
       );
 
   Map<String, dynamic> toMap() => {
@@ -54,5 +66,7 @@ class SaleItem {
         'quantity': quantity,
         'unit_price': unitPrice,
         'line_total': lineTotal,
+        'batch_id': batchId,
+        'unit_cost': unitCost,
       };
 }

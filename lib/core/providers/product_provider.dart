@@ -1,11 +1,14 @@
+import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import '../database/database_helper.dart';
 import '../models/product.dart';
+import '../models/stock_batch.dart';
 import '../models/stock_entry.dart';
 
 class ProductProvider extends ChangeNotifier {
   final _db = DatabaseHelper();
   List<Product> _products = [];
+  Map<int, List<StockBatch>> _batches = {};
   bool _loading = false;
   String? _error;
 
@@ -19,15 +22,22 @@ class ProductProvider extends ChangeNotifier {
   List<Product> get lowStockProducts =>
       _products.where((p) => p.isActive && p.isLowStock).toList();
 
+  /// The product's batches that still hold stock, oldest first.
+  List<StockBatch> batchesFor(int productId) =>
+      (_batches[productId] ?? const []).where((b) => b.quantity > 0).toList();
+
+  double stockValueOf(Product product) =>
+      batchesFor(product.id!).fold(0, (sum, b) => sum + b.stockValue);
+
   double get totalStockValue =>
-      _products.fold(0, (sum, p) => sum + p.stockValue);
+      _products.fold(0, (sum, p) => sum + stockValueOf(p));
 
   Future<void> load() async {
     _loading = true;
     _error = null;
     notifyListeners();
     try {
-      _products = await _db.getProducts();
+      await _fetch();
     } catch (e) {
       _error = e.toString();
     }
@@ -35,11 +45,18 @@ class ProductProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _fetch() async {
+    _products = await _db.getProducts();
+    _batches = groupBy(
+      await _db.getStockBatches(),
+      (StockBatch b) => b.productId,
+    );
+  }
+
   Future<bool> addProduct(Product product) async {
     try {
-      final id = await _db.insertProduct(product);
-      _products.add(product.copyWith(id: id));
-      _products.sort((a, b) => a.name.compareTo(b.name));
+      await _db.insertProduct(product);
+      await _fetch();
       notifyListeners();
       return true;
     } catch (e) {
@@ -53,7 +70,12 @@ class ProductProvider extends ChangeNotifier {
     try {
       await _db.updateProduct(product);
       final idx = _products.indexWhere((p) => p.id == product.id);
-      if (idx != -1) _products[idx] = product;
+      if (idx != -1) {
+        // The database keeps its own quantity, so the cached one stays too.
+        _products[idx] = product.copyWith(
+          quantityInPieces: _products[idx].quantityInPieces,
+        );
+      }
       notifyListeners();
       return true;
     } catch (e) {
@@ -70,30 +92,48 @@ class ProductProvider extends ChangeNotifier {
     return updateProduct(updated);
   }
 
+  /// Adds stock to the product's batch at [purchasePrice], or a new batch
+  /// when the product has none at that price, and sets that batch's selling
+  /// price. The product's default prices move to these, so the next restock
+  /// and sale start from the latest prices.
   Future<bool> restock({
     required int productId,
     required int quantity,
     required double purchasePrice,
+    required double sellingPrice,
     DateTime? date,
   }) async {
     try {
       final product = _products.firstWhere((p) => p.id == productId);
-      final entry = StockEntry(
-        productId: productId,
-        productName: product.name,
-        date: date ?? DateTime.now(),
-        quantity: quantity,
-        purchasePrice: purchasePrice,
-        totalCost: quantity * purchasePrice,
-      );
-      await _db.insertStockEntry(entry);
-      await _db.adjustProductStock(productId, quantity);
-      final idx = _products.indexWhere((p) => p.id == productId);
-      if (idx != -1) {
-        _products[idx] = _products[idx].copyWith(
-          quantityInPieces: _products[idx].quantityInPieces + quantity,
+      final dbRaw = await _db.database;
+      await dbRaw.transaction((txn) async {
+        final batchId = await DatabaseHelper.addToBatch(
+          txn,
+          productId: productId,
+          purchasePrice: purchasePrice,
+          sellingPrice: sellingPrice,
+          quantity: quantity,
         );
-      }
+        await txn.insert(
+          'stock_entries',
+          StockEntry(
+            productId: productId,
+            productName: product.name,
+            date: date ?? DateTime.now(),
+            quantity: quantity,
+            purchasePrice: purchasePrice,
+            totalCost: quantity * purchasePrice,
+            batchId: batchId,
+            sellingPrice: sellingPrice,
+          ).toMap(),
+        );
+        await txn.rawUpdate(
+          'UPDATE products SET quantity_in_pieces = quantity_in_pieces + ?, '
+          'default_purchase_price = ?, default_selling_price = ? WHERE id = ?',
+          [quantity, purchasePrice, sellingPrice, productId],
+        );
+      });
+      await _fetch();
       notifyListeners();
       return true;
     } catch (e) {
@@ -107,6 +147,7 @@ class ProductProvider extends ChangeNotifier {
     try {
       await _db.deleteProduct(id);
       _products.removeWhere((p) => p.id == id);
+      _batches.remove(id);
       notifyListeners();
       return true;
     } catch (e) {

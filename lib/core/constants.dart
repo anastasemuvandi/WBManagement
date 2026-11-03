@@ -2,7 +2,7 @@ const String kCurrencySymbol = 'RWF';
 const String kCurrencyCode = 'RWF';
 const String kAppName = 'WB Management';
 const String kDbName = 'wb_management.db';
-const int kDbVersion = 2;
+const int kDbVersion = 3;
 
 const List<String> kExpenseCategories = [
   'Rent',

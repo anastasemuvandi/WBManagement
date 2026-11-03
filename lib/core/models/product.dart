@@ -21,7 +21,6 @@ class Product {
 
   bool get isActive => status == 'active';
   bool get isLowStock => quantityInPieces <= lowStockThreshold;
-  double get stockValue => quantityInPieces * defaultPurchasePrice;
 
   Product copyWith({
     int? id,

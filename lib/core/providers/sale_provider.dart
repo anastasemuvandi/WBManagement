@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import '../database/database_helper.dart';
 import '../models/sale.dart';
@@ -39,10 +40,12 @@ class SaleProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Records the sale and takes each item's pieces out of its batch. Fails,
+  /// saving nothing, when a batch no longer holds enough stock. Callers reload
+  /// the product provider afterwards to pick up the new quantities.
   Future<int?> createSale({
     required Sale sale,
     required List<SaleItem> items,
-    required void Function(int productId, int delta) onStockChange,
   }) async {
     try {
       final db = DatabaseHelper();
@@ -54,6 +57,17 @@ class SaleProvider extends ChangeNotifier {
         saleId = await txn.insert('sales', sale.toMap());
 
         for (final item in items) {
+          if (item.batchId != null) {
+            final taken = await txn.rawUpdate(
+              'UPDATE stock_batches SET quantity = quantity - ? '
+              'WHERE id = ? AND quantity >= ?',
+              [item.quantity, item.batchId, item.quantity],
+            );
+            if (taken == 0) {
+              throw StateError(
+                  'Not enough stock left for ${item.productName}');
+            }
+          }
           await txn.insert(
               'sale_items', item.copyWith(saleId: saleId).toMap());
           await txn.rawUpdate(
@@ -76,10 +90,6 @@ class SaleProvider extends ChangeNotifier {
         }
       });
 
-      for (final item in items) {
-        onStockChange(item.productId, -item.quantity);
-      }
-
       await load();
       return saleId;
     } catch (e) {
@@ -89,10 +99,9 @@ class SaleProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> deleteSale(
-    int saleId, {
-    required void Function(int productId, int delta) onStockChange,
-  }) async {
+  /// Deletes the sale and returns its pieces to the batches they came from.
+  /// Callers reload the product provider afterwards.
+  Future<bool> deleteSale(int saleId) async {
     try {
       final items = await _db.getSaleItems(saleId);
       final dbRaw = await _db.database;
@@ -103,6 +112,32 @@ class SaleProvider extends ChangeNotifier {
             'UPDATE products SET quantity_in_pieces = quantity_in_pieces + ? WHERE id = ?',
             [item.quantity, item.productId],
           );
+          final restored = item.batchId == null
+              ? 0
+              : await txn.rawUpdate(
+                  'UPDATE stock_batches SET quantity = quantity + ? WHERE id = ?',
+                  [item.quantity, item.batchId],
+                );
+          // Older sales have no batch, so their pieces go back to the batch
+          // at the cost they were sold at.
+          if (restored == 0) {
+            final cost = item.unitCost ??
+                (await txn.query(
+                  'products',
+                  columns: ['default_purchase_price'],
+                  where: 'id = ?',
+                  whereArgs: [item.productId],
+                ))
+                    .map((r) => (r['default_purchase_price'] as num).toDouble())
+                    .firstOrNull ??
+                0;
+            await DatabaseHelper.addToBatch(
+              txn,
+              productId: item.productId,
+              purchasePrice: cost,
+              quantity: item.quantity,
+            );
+          }
         }
         // Clean up receivable payments before deleting the receivable
         final receivableRows = await txn.query(
@@ -124,10 +159,6 @@ class SaleProvider extends ChangeNotifier {
             .delete('sale_items', where: 'sale_id = ?', whereArgs: [saleId]);
         await txn.delete('sales', where: 'id = ?', whereArgs: [saleId]);
       });
-
-      for (final item in items) {
-        onStockChange(item.productId, item.quantity);
-      }
 
       _sales.removeWhere((s) => s.id == saleId);
       notifyListeners();

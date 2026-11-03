@@ -5,6 +5,7 @@ import '../models/product.dart';
 import '../models/sale.dart';
 import '../models/sale_item.dart';
 import '../models/stock_entry.dart';
+import '../models/stock_batch.dart';
 import '../models/expense.dart';
 import '../models/receivable.dart';
 import '../models/receivable_payment.dart';
@@ -71,6 +72,8 @@ class DatabaseHelper {
         quantity INTEGER NOT NULL,
         unit_price REAL NOT NULL,
         line_total REAL NOT NULL,
+        batch_id INTEGER,
+        unit_cost REAL,
         FOREIGN KEY (sale_id) REFERENCES sales(id),
         FOREIGN KEY (product_id) REFERENCES products(id)
       )
@@ -85,9 +88,13 @@ class DatabaseHelper {
         quantity INTEGER NOT NULL,
         purchase_price REAL NOT NULL,
         total_cost REAL NOT NULL,
+        batch_id INTEGER,
+        selling_price REAL,
         FOREIGN KEY (product_id) REFERENCES products(id)
       )
     ''');
+
+    await _createStockBatchesTable(db);
 
     await db.execute('''
       CREATE TABLE expenses (
@@ -217,13 +224,71 @@ class DatabaseHelper {
         )
       ''');
     }
+    if (oldVersion < 3) {
+      await _createStockBatchesTable(db);
+      // Existing stock has a single known cost, the product's default
+      // purchase price, so it becomes each product's first batch.
+      await db.rawInsert('''
+        INSERT INTO stock_batches
+          (product_id, purchase_price, selling_price, quantity, created_at)
+        SELECT id, default_purchase_price, default_selling_price,
+               quantity_in_pieces, ?
+        FROM products
+        WHERE quantity_in_pieces > 0
+      ''', [DateTime.now().toIso8601String()]);
+
+      await db.execute('ALTER TABLE sale_items ADD COLUMN batch_id INTEGER');
+      await db.execute('ALTER TABLE sale_items ADD COLUMN unit_cost REAL');
+      // Freeze the cost of past sales at today's default price, which is what
+      // reports were already charging them, so later price changes leave
+      // their COGS alone.
+      await db.execute('''
+        UPDATE sale_items SET unit_cost = (
+          SELECT default_purchase_price FROM products
+          WHERE products.id = sale_items.product_id
+        )
+      ''');
+
+      await db.execute(
+          'ALTER TABLE stock_entries ADD COLUMN batch_id INTEGER');
+      await db.execute(
+          'ALTER TABLE stock_entries ADD COLUMN selling_price REAL');
+    }
+  }
+
+  Future<void> _createStockBatchesTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE stock_batches (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        product_id INTEGER NOT NULL,
+        purchase_price REAL NOT NULL,
+        selling_price REAL NOT NULL,
+        quantity INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (product_id) REFERENCES products(id)
+      )
+    ''');
   }
 
   // ─── Products ───────────────────────────────────────────────────────────────
 
+  /// Inserts the product and, when it starts with stock, the batch holding
+  /// that stock at the product's default prices.
   Future<int> insertProduct(Product product) async {
     final db = await database;
-    return db.insert('products', product.toMap());
+    return db.transaction((txn) async {
+      final id = await txn.insert('products', product.toMap());
+      if (product.quantityInPieces > 0) {
+        await addToBatch(
+          txn,
+          productId: id,
+          purchasePrice: product.defaultPurchasePrice,
+          sellingPrice: product.defaultSellingPrice,
+          quantity: product.quantityInPieces,
+        );
+      }
+      return id;
+    });
   }
 
   Future<List<Product>> getProducts({bool activeOnly = false}) async {
@@ -244,27 +309,95 @@ class DatabaseHelper {
     return rows.isNotEmpty ? Product.fromMap(rows.first) : null;
   }
 
+  /// Updates the product's details. Its quantity is left alone: stock only
+  /// changes through restocks and sales, which keep it in step with batches.
   Future<int> updateProduct(Product product) async {
     final db = await database;
     return db.update(
       'products',
-      product.toMap(),
+      product.toMap()..remove('quantity_in_pieces'),
       where: 'id = ?',
       whereArgs: [product.id],
     );
   }
 
-  Future<void> adjustProductStock(int productId, int delta) async {
-    final db = await database;
-    await db.rawUpdate(
-      'UPDATE products SET quantity_in_pieces = quantity_in_pieces + ? WHERE id = ?',
-      [delta, productId],
-    );
-  }
-
   Future<int> deleteProduct(int id) async {
     final db = await database;
-    return db.delete('products', where: 'id = ?', whereArgs: [id]);
+    return db.transaction((txn) async {
+      await txn
+          .delete('stock_batches', where: 'product_id = ?', whereArgs: [id]);
+      return txn.delete('products', where: 'id = ?', whereArgs: [id]);
+    });
+  }
+
+  // ─── Stock Batches ───────────────────────────────────────────────────────────
+
+  /// Oldest batch first, so pickers offer older stock before newer.
+  Future<List<StockBatch>> getStockBatches({int? productId}) async {
+    final db = await database;
+    final rows = await db.query(
+      'stock_batches',
+      where: productId != null ? 'product_id = ?' : null,
+      whereArgs: productId != null ? [productId] : null,
+      orderBy: 'created_at ASC, id ASC',
+    );
+    return rows.map(StockBatch.fromMap).toList();
+  }
+
+  /// Adds [quantity] pieces to the product's batch at [purchasePrice],
+  /// opening a new batch when the product has none at that price, and
+  /// returns the batch id. A given [sellingPrice] replaces the batch's; when
+  /// null, an existing batch keeps its own and a new one takes the product's
+  /// default. Does not touch the product's total quantity.
+  static Future<int> addToBatch(
+    DatabaseExecutor db, {
+    required int productId,
+    required double purchasePrice,
+    double? sellingPrice,
+    required int quantity,
+  }) async {
+    // Prices are typed with at most two decimals, so anything closer than
+    // half a cent is the same price.
+    final existing = await db.query(
+      'stock_batches',
+      columns: ['id'],
+      where: 'product_id = ? AND ABS(purchase_price - ?) < 0.005',
+      whereArgs: [productId, purchasePrice],
+      limit: 1,
+    );
+    if (existing.isNotEmpty) {
+      final id = existing.first['id'] as int;
+      await db.rawUpdate(
+        'UPDATE stock_batches SET quantity = quantity + ?'
+        '${sellingPrice != null ? ', selling_price = ?' : ''} WHERE id = ?',
+        [quantity, if (sellingPrice != null) sellingPrice, id],
+      );
+      return id;
+    }
+
+    var price = sellingPrice;
+    if (price == null) {
+      final rows = await db.query(
+        'products',
+        columns: ['default_selling_price'],
+        where: 'id = ?',
+        whereArgs: [productId],
+        limit: 1,
+      );
+      price = rows.isNotEmpty
+          ? (rows.first['default_selling_price'] as num).toDouble()
+          : 0;
+    }
+    return db.insert(
+      'stock_batches',
+      StockBatch(
+        productId: productId,
+        purchasePrice: purchasePrice,
+        sellingPrice: price,
+        quantity: quantity,
+        createdAt: DateTime.now(),
+      ).toMap(),
+    );
   }
 
   // ─── Sales ───────────────────────────────────────────────────────────────────
@@ -577,7 +710,7 @@ class DatabaseHelper {
       DateTime from, DateTime to) async {
     final db = await database;
     final result = await db.rawQuery('''
-      SELECT SUM(si.quantity * p.default_purchase_price) as cogs
+      SELECT SUM(si.quantity * COALESCE(si.unit_cost, p.default_purchase_price)) as cogs
       FROM sale_items si
       JOIN sales s ON s.id = si.sale_id
       JOIN products p ON p.id = si.product_id
@@ -611,7 +744,7 @@ class DatabaseHelper {
 
     final cogsRows = await db.rawQuery('''
       SELECT strftime('%Y-%m', s.date) as month,
-             SUM(si.quantity * p.default_purchase_price) as cogs
+             SUM(si.quantity * COALESCE(si.unit_cost, p.default_purchase_price)) as cogs
       FROM sale_items si
       JOIN sales s ON s.id = si.sale_id
       JOIN products p ON p.id = si.product_id
@@ -661,8 +794,8 @@ class DatabaseHelper {
       SELECT p.name,
              SUM(si.quantity) as total_qty,
              SUM(si.line_total) as total_revenue,
-             SUM(si.quantity * p.default_purchase_price) as total_cost,
-             SUM(si.line_total - si.quantity * p.default_purchase_price) as total_profit
+             SUM(si.quantity * COALESCE(si.unit_cost, p.default_purchase_price)) as total_cost,
+             SUM(si.line_total - si.quantity * COALESCE(si.unit_cost, p.default_purchase_price)) as total_profit
       FROM sale_items si
       JOIN products p ON p.id = si.product_id
       GROUP BY si.product_id
@@ -705,7 +838,8 @@ class DatabaseHelper {
   Future<double> getTotalStockValue() async {
     final db = await database;
     final result = await db.rawQuery(
-      "SELECT SUM(quantity_in_pieces * default_purchase_price) as val FROM products WHERE status = 'active'",
+      "SELECT SUM(b.quantity * b.purchase_price) as val FROM stock_batches b "
+      "JOIN products p ON p.id = b.product_id WHERE p.status = 'active'",
     );
     return (result.first['val'] as num?)?.toDouble() ?? 0;
   }
@@ -798,6 +932,7 @@ class DatabaseHelper {
         'receivable_payments',
         'sale_items',
         'stock_entries',
+        'stock_batches',
         'sales',
         'expenses',
         'receivables',

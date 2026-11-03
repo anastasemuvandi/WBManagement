@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../core/models/product.dart';
 import '../../../core/models/sale.dart';
 import '../../../core/models/sale_item.dart';
+import '../../../core/models/stock_batch.dart';
 import '../../../core/providers/product_provider.dart';
 import '../../../core/providers/sale_provider.dart';
 import '../../../core/providers/receivable_provider.dart';
@@ -14,10 +15,13 @@ import 'sale_detail_screen.dart';
 
 class _LineItem {
   Product product;
+  StockBatch batch;
   int quantity;
   double unitPrice;
 
-  _LineItem({required this.product, required this.unitPrice}) : quantity = 1;
+  _LineItem({required this.product, required this.batch})
+      : unitPrice = batch.sellingPrice,
+        quantity = 1;
 
   double get lineTotal => quantity * unitPrice;
 }
@@ -47,20 +51,27 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
 
   double get _total => _items.fold(0, (s, i) => s + i.lineTotal);
 
-  void _addProduct(Product product) {
-    final existing = _items.indexWhere((i) => i.product.id == product.id);
+  void _addProduct(Product product, StockBatch batch) {
+    final existing = _items.indexWhere((i) => i.batch.id == batch.id);
     if (existing != -1) {
       setState(() => _items[existing].quantity++);
     } else {
-      setState(() => _items.add(_LineItem(
-            product: product,
-            unitPrice: product.defaultSellingPrice,
-          )));
+      setState(() => _items.add(_LineItem(product: product, batch: batch)));
     }
   }
 
   Future<void> _showProductPicker() async {
-    final products = context.read<ProductProvider>().activeProducts;
+    final provider = context.read<ProductProvider>();
+    final products = provider.activeProducts;
+    // One row per price batch, so stock bought at different prices is picked
+    // separately; a product with no stock left keeps a disabled row.
+    final rows = <(Product, StockBatch?)>[
+      for (final p in products)
+        ...switch (provider.batchesFor(p.id!)) {
+          [] => [(p, null)],
+          final batches => batches.map((b) => (p, b)),
+        },
+    ];
     if (products.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('No active products. Add products first.')),
@@ -88,41 +99,44 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
             Expanded(
               child: ListView.separated(
                 controller: scrollCtrl,
-                itemCount: products.length,
+                itemCount: rows.length,
                 separatorBuilder: (_, __) => const Divider(height: 1),
                 itemBuilder: (_, i) {
-                  final p = products[i];
-                  final outOfStock = p.quantityInPieces <= 0;
+                  final (p, batch) = rows[i];
+                  final priced = provider.batchesFor(p.id!).length > 1;
                   return ListTile(
-                    enabled: !outOfStock,
+                    enabled: batch != null,
                     title: Text(p.name),
                     subtitle: Text(
-                      p.description?.isNotEmpty == true
-                          ? p.description!
-                          : 'Stock: ${p.quantityInPieces} pcs',
+                      priced
+                          ? 'Bought at ${formatCurrency(batch!.purchasePrice)}'
+                          : p.description?.isNotEmpty == true
+                              ? p.description!
+                              : 'Stock: ${batch?.quantity ?? 0} pcs',
                     ),
                     trailing: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Text(
-                          formatCurrency(p.defaultSellingPrice),
+                          formatCurrency(
+                              batch?.sellingPrice ?? p.defaultSellingPrice),
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
-                        if (outOfStock)
+                        if (batch == null)
                           const Text('Out of stock',
                               style: TextStyle(
                                   color: Colors.red, fontSize: 10))
                         else
-                          Text('${p.quantityInPieces} pcs',
+                          Text('${batch.quantity} pcs',
                               style: const TextStyle(fontSize: 10)),
                       ],
                     ),
-                    onTap: outOfStock
+                    onTap: batch == null
                         ? null
                         : () {
                             Navigator.pop(ctx);
-                            _addProduct(p);
+                            _addProduct(p, batch);
                           },
                   );
                 },
@@ -144,11 +158,13 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
     }
     // Check stock
     for (final item in _items) {
-      if (item.quantity > item.product.quantityInPieces) {
+      if (item.quantity > item.batch.quantity) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-                'Not enough stock for ${item.product.name} (${item.product.quantityInPieces} available)'),
+                'Not enough stock for ${item.product.name} bought at '
+                '${formatCurrency(item.batch.purchasePrice)} '
+                '(${item.batch.quantity} available)'),
           ),
         );
         return;
@@ -175,23 +191,14 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
               quantity: item.quantity,
               unitPrice: item.unitPrice,
               lineTotal: item.lineTotal,
+              batchId: item.batch.id,
+              unitCost: item.batch.purchasePrice,
             ))
         .toList();
-
-    final prodProvider = context.read<ProductProvider>();
 
     final saleId = await context.read<SaleProvider>().createSale(
       sale: sale,
       items: saleItems,
-      onStockChange: (productId, delta) {
-        final idx = prodProvider.products.indexWhere((p) => p.id == productId);
-        if (idx != -1) {
-          final p = prodProvider.products[idx];
-          prodProvider.updateProduct(
-            p.copyWith(quantityInPieces: p.quantityInPieces + delta),
-          );
-        }
-      },
     );
 
     setState(() => _saving = false);
@@ -199,6 +206,7 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
     if (!mounted) return;
 
     if (saleId != null) {
+      context.read<ProductProvider>().load();
       context.read<ReceivableProvider>().load();
       context.read<DashboardProvider>().load();
       // Navigate to detail / offer invoice
@@ -517,9 +525,20 @@ class _LineItemRowState extends State<_LineItemRow> {
             Row(
               children: [
                 Expanded(
-                  child: Text(
-                    widget.item.product.name,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.item.product.name,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      Text(
+                        'Bought at ${formatCurrency(widget.item.batch.purchasePrice)}'
+                        '  ·  ${widget.item.batch.quantity} pcs available',
+                        style: TextStyle(
+                            fontSize: 11, color: Colors.grey.shade500),
+                      ),
+                    ],
                   ),
                 ),
                 IconButton(

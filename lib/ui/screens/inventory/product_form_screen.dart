@@ -137,9 +137,11 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                       FilteringTextInputFormatter.allow(
                           RegExp(r'^\d+\.?\d{0,2}'))
                     ],
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Purchase Price *',
                       suffixText: 'RWF',
+                      // Stock on hand keeps the prices of its own batch.
+                      helperText: _isEdit ? 'Default for next restock' : null,
                     ),
                     validator: (v) => v == null || v.isEmpty
                         ? 'Required'
@@ -156,9 +158,11 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                       FilteringTextInputFormatter.allow(
                           RegExp(r'^\d+\.?\d{0,2}'))
                     ],
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Selling Price *',
                       suffixText: 'RWF',
+                      // Stock on hand keeps the prices of its own batch.
+                      helperText: _isEdit ? 'Default for next restock' : null,
                     ),
                     validator: (v) => v == null || v.isEmpty
                         ? 'Required'

@@ -1,7 +1,9 @@
+import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../../core/models/product.dart';
+import '../../../core/models/stock_batch.dart';
 import '../../../core/providers/product_provider.dart';
 import '../../../core/providers/dashboard_provider.dart';
 import '../../../core/utils/formatters.dart';
@@ -20,6 +22,9 @@ class _RestockScreenState extends State<RestockScreen> {
   Product? _selectedProduct;
   final _qtyCtrl = TextEditingController();
   final _priceCtrl = TextEditingController();
+  final _sellPriceCtrl = TextEditingController();
+  // Once the user types a selling price, a matching batch stops overwriting it.
+  bool _sellPriceEdited = false;
   DateTime _restockDate = DateTime.now();
   bool _saving = false;
 
@@ -29,20 +34,46 @@ class _RestockScreenState extends State<RestockScreen> {
     return qty * price;
   }
 
+  /// The selected product's batch with the typed purchase price, which this
+  /// restock will add to instead of opening a new batch.
+  StockBatch? _matchingBatch(List<StockBatch> batches) {
+    final price = double.tryParse(_priceCtrl.text);
+    if (price == null) return null;
+    return batches
+        .firstWhereOrNull((b) => (b.purchasePrice - price).abs() < 0.005);
+  }
+
+  void _selectProduct(Product? p) {
+    _selectedProduct = p;
+    _sellPriceEdited = false;
+    if (p != null) {
+      _priceCtrl.text = p.defaultPurchasePrice.toStringAsFixed(0);
+      _sellPriceCtrl.text = p.defaultSellingPrice.toStringAsFixed(0);
+    }
+  }
+
+  void _onPurchasePriceChanged() {
+    final p = _selectedProduct;
+    if (p != null && !_sellPriceEdited) {
+      final match =
+          _matchingBatch(context.read<ProductProvider>().batchesFor(p.id!));
+      _sellPriceCtrl.text =
+          (match?.sellingPrice ?? p.defaultSellingPrice).toStringAsFixed(0);
+    }
+    setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
-    _selectedProduct = widget.preselectedProduct;
-    if (_selectedProduct != null) {
-      _priceCtrl.text =
-          _selectedProduct!.defaultPurchasePrice.toStringAsFixed(0);
-    }
+    _selectProduct(widget.preselectedProduct);
   }
 
   @override
   void dispose() {
     _qtyCtrl.dispose();
     _priceCtrl.dispose();
+    _sellPriceCtrl.dispose();
     super.dispose();
   }
 
@@ -60,6 +91,7 @@ class _RestockScreenState extends State<RestockScreen> {
           productId: _selectedProduct!.id!,
           quantity: int.parse(_qtyCtrl.text),
           purchasePrice: double.parse(_priceCtrl.text),
+          sellingPrice: double.parse(_sellPriceCtrl.text),
           date: _restockDate,
         );
 
@@ -79,7 +111,12 @@ class _RestockScreenState extends State<RestockScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final products = context.watch<ProductProvider>().activeProducts;
+    final provider = context.watch<ProductProvider>();
+    final products = provider.activeProducts;
+    final batches = _selectedProduct == null
+        ? const <StockBatch>[]
+        : provider.batchesFor(_selectedProduct!.id!);
+    final match = _matchingBatch(batches);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Restock Product')),
@@ -104,15 +141,7 @@ class _RestockScreenState extends State<RestockScreen> {
                         ),
                       ))
                   .toList(),
-              onChanged: (p) {
-                setState(() {
-                  _selectedProduct = p;
-                  if (p != null) {
-                    _priceCtrl.text =
-                        p.defaultPurchasePrice.toStringAsFixed(0);
-                  }
-                });
-              },
+              onChanged: (p) => setState(() => _selectProduct(p)),
               validator: (v) => v == null ? 'Select a product' : null,
             ),
 
@@ -122,15 +151,30 @@ class _RestockScreenState extends State<RestockScreen> {
                 color: Colors.grey.shade50,
                 child: Padding(
                   padding: const EdgeInsets.all(12),
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.inventory_outlined,
-                          size: 16, color: Colors.grey),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Current stock: ${_selectedProduct!.quantityInPieces} pcs',
-                        style: const TextStyle(color: Colors.grey),
+                      Row(
+                        children: [
+                          const Icon(Icons.inventory_outlined,
+                              size: 16, color: Colors.grey),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Current stock: ${_selectedProduct!.quantityInPieces} pcs',
+                            style: const TextStyle(color: Colors.grey),
+                          ),
+                        ],
                       ),
+                      if (batches.length > 1)
+                        ...batches.map((b) => Padding(
+                              padding: const EdgeInsets.only(left: 24, top: 2),
+                              child: Text(
+                                '${b.quantity} pcs bought at ${formatCurrency(b.purchasePrice)}'
+                                '  ·  sells at ${formatCurrency(b.sellingPrice)}',
+                                style: const TextStyle(
+                                    fontSize: 12, color: Colors.grey),
+                              ),
+                            )),
                     ],
                   ),
                 ),
@@ -158,35 +202,31 @@ class _RestockScreenState extends State<RestockScreen> {
               ),
             ),
             const SizedBox(height: 12),
+            TextFormField(
+              controller: _qtyCtrl,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(
+                labelText: 'Quantity (pcs) *',
+                prefixIcon: Icon(Icons.add_box_outlined),
+              ),
+              onChanged: (_) => setState(() {}),
+              validator: (v) {
+                if (v == null || v.isEmpty) return 'Required';
+                if ((int.tryParse(v) ?? 0) <= 0) {
+                  return 'Must be > 0';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(
                   child: TextFormField(
-                    controller: _qtyCtrl,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.digitsOnly
-                    ],
-                    decoration: const InputDecoration(
-                      labelText: 'Quantity (pcs) *',
-                      prefixIcon: Icon(Icons.add_box_outlined),
-                    ),
-                    onChanged: (_) => setState(() {}),
-                    validator: (v) {
-                      if (v == null || v.isEmpty) return 'Required';
-                      if ((int.tryParse(v) ?? 0) <= 0) {
-                        return 'Must be > 0';
-                      }
-                      return null;
-                    },
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextFormField(
                     controller: _priceCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true),
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
                     inputFormatters: [
                       FilteringTextInputFormatter.allow(
                           RegExp(r'^\d+\.?\d{0,2}'))
@@ -195,14 +235,61 @@ class _RestockScreenState extends State<RestockScreen> {
                       labelText: 'Purchase Price *',
                       suffixText: 'RWF',
                     ),
-                    onChanged: (_) => setState(() {}),
-                    validator: (v) => v == null || v.isEmpty
-                        ? 'Required'
-                        : null,
+                    onChanged: (_) => _onPurchasePriceChanged(),
+                    validator: (v) =>
+                        v == null || v.isEmpty ? 'Required' : null,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    controller: _sellPriceCtrl,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(
+                          RegExp(r'^\d+\.?\d{0,2}'))
+                    ],
+                    decoration: const InputDecoration(
+                      labelText: 'Selling Price *',
+                      suffixText: 'RWF',
+                    ),
+                    onChanged: (_) => _sellPriceEdited = true,
+                    validator: (v) =>
+                        v == null || v.isEmpty ? 'Required' : null,
                   ),
                 ),
               ],
             ),
+
+            if (_selectedProduct != null &&
+                double.tryParse(_priceCtrl.text) != null) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Icon(
+                    match != null ? Icons.merge_type : Icons.call_split,
+                    size: 16,
+                    color: Colors.grey.shade600,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      match != null
+                          ? 'Adds to the ${match.quantity} pcs already bought at '
+                              '${formatCurrency(match.purchasePrice)}. They will all '
+                              'sell at the selling price above.'
+                          : batches.isEmpty
+                              ? 'Starts this product\'s stock at this purchase price.'
+                              : 'New purchase price: this stock is kept separate '
+                                  'from the existing stock, with its own selling price.',
+                      style:
+                          TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                    ),
+                  ),
+                ],
+              ),
+            ],
 
             if (_total > 0) ...[
               const SizedBox(height: 12),

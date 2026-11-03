@@ -126,21 +126,9 @@ class _SalesScreenState extends State<SalesScreen> {
     );
     if (!confirmed || !context.mounted) return;
 
-    final prodProvider = context.read<ProductProvider>();
-    final ok = await context.read<SaleProvider>().deleteSale(
-          sale.id!,
-          onStockChange: (productId, delta) {
-            final idx = prodProvider.products
-                .indexWhere((p) => p.id == productId);
-            if (idx != -1) {
-              final p = prodProvider.products[idx];
-              prodProvider.updateProduct(
-                p.copyWith(quantityInPieces: p.quantityInPieces + delta),
-              );
-            }
-          },
-        );
+    final ok = await context.read<SaleProvider>().deleteSale(sale.id!);
     if (ok && context.mounted) {
+      context.read<ProductProvider>().load();
       context.read<ReceivableProvider>().load();
       context.read<DashboardProvider>().load();
       ScaffoldMessenger.of(context).showSnackBar(

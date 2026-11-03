@@ -1,0 +1,341 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' show join;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'package:wb_management/core/constants.dart';
+import 'package:wb_management/core/database/database_helper.dart';
+import 'package:wb_management/core/models/product.dart';
+import 'package:wb_management/core/models/sale.dart';
+import 'package:wb_management/core/models/sale_item.dart';
+import 'package:wb_management/core/models/stock_batch.dart';
+import 'package:wb_management/core/providers/product_provider.dart';
+import 'package:wb_management/core/providers/sale_provider.dart';
+
+/// Covers stock bought at different purchase prices: each price is its own
+/// batch with its own selling price, sales draw from one batch, and costs and
+/// stock value follow the batch rather than the product's current price.
+void main() {
+  late Directory dir;
+
+  setUpAll(() async {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    // A folder of our own, so this file never shares a database with tests
+    // running alongside it.
+    dir = await Directory.systemTemp.createTemp('wb_batches_test');
+    await databaseFactory.setDatabasesPath(dir.path);
+  });
+
+  tearDownAll(() async {
+    await DatabaseHelper().close();
+    await dir.delete(recursive: true);
+  });
+
+  setUp(() => DatabaseHelper().clearAllData());
+
+  Future<(ProductProvider, Product)> addPlank({int stock = 10}) async {
+    final products = ProductProvider();
+    await products.addProduct(const Product(
+      name: 'Pine Plank',
+      defaultPurchasePrice: 5000,
+      defaultSellingPrice: 7000,
+    ).copyWith(quantityInPieces: stock));
+    return (products, products.products.single);
+  }
+
+  Future<int?> sell(StockBatch batch, int qty, double price) =>
+      SaleProvider().createSale(
+        sale: Sale(
+          date: DateTime.now(),
+          paymentType: 'cash',
+          totalAmount: qty * price,
+        ),
+        items: [
+          SaleItem(
+            saleId: 0,
+            productId: batch.productId,
+            productName: 'Pine Plank',
+            quantity: qty,
+            unitPrice: price,
+            lineTotal: qty * price,
+            batchId: batch.id,
+            unitCost: batch.purchasePrice,
+          ),
+        ],
+      );
+
+  test('initial stock becomes a batch at the default prices', () async {
+    final (products, plank) = await addPlank();
+
+    final batch = products.batchesFor(plank.id!).single;
+    expect(batch.quantity, 10);
+    expect(batch.purchasePrice, 5000);
+    expect(batch.sellingPrice, 7000);
+    expect(products.totalStockValue, 50000);
+  });
+
+  test('a restock at a new purchase price opens a separate batch', () async {
+    final (products, plank) = await addPlank();
+
+    await products.restock(
+        productId: plank.id!,
+        quantity: 4,
+        purchasePrice: 6000,
+        sellingPrice: 8500);
+
+    final batches = products.batchesFor(plank.id!);
+    expect(batches.map((b) => (b.quantity, b.purchasePrice, b.sellingPrice)),
+        [(10, 5000.0, 7000.0), (4, 6000.0, 8500.0)]);
+    expect(products.products.single.quantityInPieces, 14);
+    expect(products.totalStockValue, 10 * 5000 + 4 * 6000);
+    // The next restock starts from the latest prices.
+    expect(products.products.single.defaultPurchasePrice, 6000);
+    expect(products.products.single.defaultSellingPrice, 8500);
+    expect(await DatabaseHelper().getTotalStockValue(), 74000);
+  });
+
+  test('a restock at an existing purchase price joins that batch', () async {
+    final (products, plank) = await addPlank();
+
+    await products.restock(
+        productId: plank.id!,
+        quantity: 5,
+        purchasePrice: 5000,
+        sellingPrice: 7500);
+
+    final batch = products.batchesFor(plank.id!).single;
+    expect(batch.quantity, 15);
+    expect(batch.sellingPrice, 7500);
+    final history = await products.getStockHistory(plank.id!);
+    expect(history.single.batchId, batch.id);
+  });
+
+  test('a sale draws from its batch and is costed at that batch', () async {
+    final (products, plank) = await addPlank();
+    await products.restock(
+        productId: plank.id!,
+        quantity: 4,
+        purchasePrice: 6000,
+        sellingPrice: 8500);
+    final newer = products.batchesFor(plank.id!).last;
+
+    expect(await sell(newer, 3, 8500), isNotNull);
+    await products.load();
+
+    final batches = products.batchesFor(plank.id!);
+    expect(batches.map((b) => b.quantity), [10, 1]);
+    expect(products.products.single.quantityInPieces, 11);
+
+    final now = DateTime.now();
+    final cogs = await DatabaseHelper().getCostOfGoodsSoldForPeriod(
+        now.subtract(const Duration(days: 1)),
+        now.add(const Duration(days: 1)));
+    expect(cogs, 3 * 6000);
+  });
+
+  test('a sale larger than its batch is refused and saves nothing',
+      () async {
+    final (products, plank) = await addPlank(stock: 2);
+    final batch = products.batchesFor(plank.id!).single;
+    final sales = SaleProvider();
+
+    final id = await sales.createSale(
+      sale: Sale(date: DateTime.now(), paymentType: 'cash', totalAmount: 0),
+      items: [
+        SaleItem(
+          saleId: 0,
+          productId: plank.id!,
+          productName: 'Pine Plank',
+          quantity: 3,
+          unitPrice: 7000,
+          lineTotal: 21000,
+          batchId: batch.id,
+          unitCost: 5000,
+        ),
+      ],
+    );
+
+    expect(id, isNull);
+    await products.load();
+    expect(products.batchesFor(plank.id!).single.quantity, 2);
+    expect(products.products.single.quantityInPieces, 2);
+    expect(await DatabaseHelper().getSales(), isEmpty);
+  });
+
+  test('deleting a sale returns its pieces to their batch', () async {
+    final (products, plank) = await addPlank();
+    await products.restock(
+        productId: plank.id!,
+        quantity: 4,
+        purchasePrice: 6000,
+        sellingPrice: 8500);
+    final newer = products.batchesFor(plank.id!).last;
+    final saleId = await sell(newer, 4, 8500);
+
+    await products.load();
+    expect(products.batchesFor(plank.id!).length, 1);
+
+    expect(await SaleProvider().deleteSale(saleId!), isTrue);
+    await products.load();
+    expect(products.batchesFor(plank.id!).map((b) => b.quantity), [10, 4]);
+    expect(products.products.single.quantityInPieces, 14);
+  });
+
+  test('editing a product leaves its stock alone', () async {
+    final (products, plank) = await addPlank();
+
+    await products.restock(
+        productId: plank.id!,
+        quantity: 4,
+        purchasePrice: 6000,
+        sellingPrice: 8500);
+    // `plank` is now stale, as an edit screen opened before the restock is.
+    await products.updateProduct(plank.copyWith(name: 'Pine Plank 4x8'));
+    await products.load();
+
+    expect(products.products.single.name, 'Pine Plank 4x8');
+    expect(products.products.single.quantityInPieces, 14);
+  });
+
+  group('upgrading a version 2 database', () {
+    late Directory oldDir;
+
+    setUp(() async {
+      await DatabaseHelper().close();
+      oldDir = await Directory.systemTemp.createTemp('wb_batches_v2');
+      await databaseFactory.setDatabasesPath(oldDir.path);
+
+      // The tables the upgrade touches, as version 2 created them.
+      final db = await databaseFactory.openDatabase(
+        join(oldDir.path, kDbName),
+        options: OpenDatabaseOptions(
+          version: 2,
+          onCreate: (db, _) async {
+            await db.execute('''
+              CREATE TABLE products (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                description TEXT,
+                default_purchase_price REAL NOT NULL DEFAULT 0,
+                default_selling_price REAL NOT NULL DEFAULT 0,
+                quantity_in_pieces INTEGER NOT NULL DEFAULT 0,
+                low_stock_threshold INTEGER NOT NULL DEFAULT 10,
+                status TEXT NOT NULL DEFAULT 'active'
+              )
+            ''');
+            await db.execute('''
+              CREATE TABLE sales (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                date TEXT NOT NULL,
+                customer_name TEXT,
+                payment_type TEXT NOT NULL DEFAULT 'cash',
+                total_amount REAL NOT NULL DEFAULT 0,
+                notes TEXT
+              )
+            ''');
+            await db.execute('''
+              CREATE TABLE sale_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sale_id INTEGER NOT NULL,
+                product_id INTEGER NOT NULL,
+                product_name TEXT NOT NULL DEFAULT '',
+                quantity INTEGER NOT NULL,
+                unit_price REAL NOT NULL,
+                line_total REAL NOT NULL
+              )
+            ''');
+            await db.execute('''
+              CREATE TABLE stock_entries (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                product_id INTEGER NOT NULL,
+                product_name TEXT NOT NULL DEFAULT '',
+                date TEXT NOT NULL,
+                quantity INTEGER NOT NULL,
+                purchase_price REAL NOT NULL,
+                total_cost REAL NOT NULL
+              )
+            ''');
+            // Deleting a sale also clears its debt records.
+            await db.execute('''
+              CREATE TABLE receivables (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sale_id INTEGER
+              )
+            ''');
+            await db.execute('''
+              CREATE TABLE receivable_payments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                receivable_id INTEGER NOT NULL
+              )
+            ''');
+            await db.insert('products', {
+              'name': 'Pine Plank',
+              'default_purchase_price': 5000,
+              'default_selling_price': 7000,
+              'quantity_in_pieces': 12,
+            });
+            await db.insert('products', {
+              'name': 'Sold Out Beam',
+              'default_purchase_price': 9000,
+              'default_selling_price': 12000,
+              'quantity_in_pieces': 0,
+            });
+            await db.insert('sales', {
+              'date': DateTime.now().toIso8601String(),
+              'payment_type': 'cash',
+              'total_amount': 14000,
+            });
+            await db.insert('sale_items', {
+              'sale_id': 1,
+              'product_id': 1,
+              'product_name': 'Pine Plank',
+              'quantity': 2,
+              'unit_price': 7000,
+              'line_total': 14000,
+            });
+          },
+        ),
+      );
+      await db.close();
+    });
+
+    tearDown(() async {
+      await DatabaseHelper().close();
+      await oldDir.delete(recursive: true);
+      await databaseFactory.setDatabasesPath(dir.path);
+    });
+
+    test('turns existing stock into batches and fixes past sale costs',
+        () async {
+      final batches = await DatabaseHelper().getStockBatches();
+      expect(batches.map((b) => (b.productId, b.quantity, b.purchasePrice)),
+          [(1, 12, 5000.0)]);
+
+      final items = await DatabaseHelper().getSaleItems(1);
+      expect(items.single.unitCost, 5000);
+      expect(items.single.batchId, isNull);
+
+      // A later price change no longer rewrites the cost of that sale.
+      final plank = (await DatabaseHelper().getProduct(1))!;
+      await DatabaseHelper()
+          .updateProduct(plank.copyWith(defaultPurchasePrice: 8000));
+      final now = DateTime.now();
+      expect(
+          await DatabaseHelper().getCostOfGoodsSoldForPeriod(
+              now.subtract(const Duration(days: 1)),
+              now.add(const Duration(days: 1))),
+          10000);
+    });
+
+    test('a pre-batch sale deleted after upgrade goes back to its cost batch',
+        () async {
+      expect(await SaleProvider().deleteSale(1), isTrue);
+
+      final batches = await DatabaseHelper().getStockBatches();
+      expect(batches.single.quantity, 14);
+      expect((await DatabaseHelper().getProduct(1))!.quantityInPieces, 14);
+    });
+  });
+}
