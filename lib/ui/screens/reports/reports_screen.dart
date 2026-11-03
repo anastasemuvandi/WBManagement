@@ -157,6 +157,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         child: StatCard(
                           title: 'Revenue',
                           value: formatCurrencyCompact(_revenue),
+                          fullValue: formatCurrency(_revenue),
                           icon: Icons.trending_up,
                           color: AppTheme.secondaryColor,
                         ),
@@ -166,6 +167,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         child: StatCard(
                           title: 'Net Profit',
                           value: formatCurrencyCompact(_profit),
+                          fullValue: formatCurrency(_profit),
                           icon: Icons.account_balance,
                           color: _profit >= 0
                               ? AppTheme.successColor
@@ -181,6 +183,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         child: StatCard(
                           title: 'Expenses',
                           value: formatCurrencyCompact(_expenses),
+                          fullValue: formatCurrency(_expenses),
                           icon: Icons.money_off_outlined,
                           color: AppTheme.warningColor,
                         ),
@@ -190,6 +193,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         child: StatCard(
                           title: 'COGS',
                           value: formatCurrencyCompact(_cogs),
+                          fullValue: formatCurrency(_cogs),
                           icon: Icons.inventory_outlined,
                           color: AppTheme.primaryColor,
                         ),
@@ -203,6 +207,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         child: StatCard(
                           title: 'Cash',
                           value: formatCurrencyCompact(_cashRev),
+                          fullValue: formatCurrency(_cashRev),
                           icon: Icons.payments_outlined,
                           color: AppTheme.cashColor,
                         ),
@@ -212,6 +217,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         child: StatCard(
                           title: 'Credit',
                           value: formatCurrencyCompact(_debtRev),
+                          fullValue: formatCurrency(_debtRev),
                           icon: Icons.credit_card_outlined,
                           color: AppTheme.debtColor,
                         ),

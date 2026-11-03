@@ -163,6 +163,9 @@ class _ForecastingScreenState extends State<ForecastingScreen> {
                           value: formatCurrencyCompact(
                               _result!.projectedRevenue
                                   .fold(0, (a, b) => a + b)),
+                          fullValue: formatCurrency(
+                              _result!.projectedRevenue
+                                  .fold(0, (a, b) => a + b)),
                           icon: Icons.trending_up,
                           color: AppTheme.secondaryColor,
                         ),
@@ -178,6 +181,9 @@ class _ForecastingScreenState extends State<ForecastingScreen> {
                           value: formatCurrencyCompact(
                               _result!.projectedExpenses
                                   .fold(0, (a, b) => a + b)),
+                          fullValue: formatCurrency(
+                              _result!.projectedExpenses
+                                  .fold(0, (a, b) => a + b)),
                           icon: Icons.money_off_outlined,
                           color: AppTheme.warningColor,
                         ),
@@ -187,6 +193,9 @@ class _ForecastingScreenState extends State<ForecastingScreen> {
                         child: StatCard(
                           title: 'Projected Profit',
                           value: formatCurrencyCompact(
+                              _result!.projectedProfit
+                                  .fold(0.0, (a, b) => a + b)),
+                          fullValue: formatCurrency(
                               _result!.projectedProfit
                                   .fold(0.0, (a, b) => a + b)),
                           icon: Icons.account_balance,

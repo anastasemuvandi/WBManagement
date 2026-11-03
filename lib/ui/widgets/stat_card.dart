@@ -4,6 +4,8 @@ class StatCard extends StatelessWidget {
   final String title;
   final String value;
   final String? subtitle;
+  // Shown in a tooltip on hover/tap when [value] is abbreviated.
+  final String? fullValue;
   final IconData icon;
   final Color color;
   final VoidCallback? onTap;
@@ -13,6 +15,7 @@ class StatCard extends StatelessWidget {
     required this.title,
     required this.value,
     this.subtitle,
+    this.fullValue,
     required this.icon,
     required this.color,
     this.onTap,
@@ -20,7 +23,7 @@ class StatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
+    final card = Card(
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
@@ -73,6 +76,14 @@ class StatCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+
+    if (fullValue == null || fullValue == value) return card;
+    return Tooltip(
+      message: fullValue!,
+      triggerMode:
+          onTap == null ? TooltipTriggerMode.tap : TooltipTriggerMode.longPress,
+      child: card,
     );
   }
 }

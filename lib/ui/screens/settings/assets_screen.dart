@@ -33,6 +33,7 @@ class AssetsScreen extends StatelessWidget {
               StatCard(
                 title: 'Total Asset Value',
                 value: formatCurrencyCompact(provider.totalCurrentValue),
+                fullValue: formatCurrency(provider.totalCurrentValue),
                 subtitle:
                     'Purchase cost: ${formatCurrencyCompact(provider.totalPurchaseCost)}',
                 icon: Icons.business_outlined,

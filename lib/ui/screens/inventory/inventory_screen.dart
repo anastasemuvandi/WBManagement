@@ -49,6 +49,7 @@ class InventoryScreen extends StatelessWidget {
                       child: StatCard(
                         title: 'Total Stock Value',
                         value: formatCurrencyCompact(provider.totalStockValue),
+                        fullValue: formatCurrency(provider.totalStockValue),
                         icon: Icons.inventory_2_outlined,
                         color: AppTheme.primaryColor,
                       ),

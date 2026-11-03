@@ -58,6 +58,7 @@ class DashboardScreen extends StatelessWidget {
                       child: StatCard(
                         title: "Today's Revenue",
                         value: formatCurrencyCompact(m.todayRevenue),
+                        fullValue: formatCurrency(m.todayRevenue),
                         subtitle: '${m.todaySaleCount} sales',
                         icon: Icons.today,
                         color: AppTheme.primaryColor,
@@ -72,6 +73,7 @@ class DashboardScreen extends StatelessWidget {
                       child: StatCard(
                         title: 'Cash Sales',
                         value: formatCurrencyCompact(m.todayCash),
+                        fullValue: formatCurrency(m.todayCash),
                         icon: Icons.payments_outlined,
                         color: AppTheme.cashColor,
                       ),
@@ -81,6 +83,7 @@ class DashboardScreen extends StatelessWidget {
                       child: StatCard(
                         title: 'Credit Sales',
                         value: formatCurrencyCompact(m.todayDebt),
+                        fullValue: formatCurrency(m.todayDebt),
                         icon: Icons.credit_card_outlined,
                         color: AppTheme.debtColor,
                       ),
@@ -97,6 +100,7 @@ class DashboardScreen extends StatelessWidget {
                       child: StatCard(
                         title: 'Revenue',
                         value: formatCurrencyCompact(m.monthRevenue),
+                        fullValue: formatCurrency(m.monthRevenue),
                         icon: Icons.trending_up,
                         color: AppTheme.secondaryColor,
                       ),
@@ -106,6 +110,7 @@ class DashboardScreen extends StatelessWidget {
                       child: StatCard(
                         title: 'Net Profit',
                         value: formatCurrencyCompact(m.monthProfit),
+                        fullValue: formatCurrency(m.monthProfit),
                         icon: Icons.account_balance,
                         color: m.monthProfit >= 0
                             ? AppTheme.successColor
@@ -118,6 +123,7 @@ class DashboardScreen extends StatelessWidget {
                 StatCard(
                   title: 'Total Expenses + COGS',
                   value: formatCurrencyCompact(m.monthExpenses),
+                  fullValue: formatCurrency(m.monthExpenses),
                   icon: Icons.money_off_outlined,
                   color: AppTheme.warningColor,
                 ),
@@ -131,6 +137,7 @@ class DashboardScreen extends StatelessWidget {
                       child: StatCard(
                         title: 'Receivables',
                         value: formatCurrencyCompact(m.totalReceivables),
+                        fullValue: formatCurrency(m.totalReceivables),
                         subtitle: 'Owed to you',
                         icon: Icons.call_received,
                         color: AppTheme.infoColor,
@@ -141,6 +148,7 @@ class DashboardScreen extends StatelessWidget {
                       child: StatCard(
                         title: 'Payables',
                         value: formatCurrencyCompact(m.totalPayables),
+                        fullValue: formatCurrency(m.totalPayables),
                         subtitle: 'You owe',
                         icon: Icons.call_made,
                         color: AppTheme.debtColor,
@@ -155,6 +163,7 @@ class DashboardScreen extends StatelessWidget {
                       child: StatCard(
                         title: 'Stock Value',
                         value: formatCurrencyCompact(m.stockValue),
+                        fullValue: formatCurrency(m.stockValue),
                         icon: Icons.inventory_2_outlined,
                         color: AppTheme.primaryColor,
                       ),
@@ -164,6 +173,7 @@ class DashboardScreen extends StatelessWidget {
                       child: StatCard(
                         title: 'Asset Value',
                         value: formatCurrencyCompact(m.assetValue),
+                        fullValue: formatCurrency(m.assetValue),
                         icon: Icons.business_outlined,
                         color: AppTheme.secondaryColor,
                       ),
