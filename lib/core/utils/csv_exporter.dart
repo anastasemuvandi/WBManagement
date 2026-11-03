@@ -96,11 +96,11 @@ class CsvExporter {
   static Future<void> exportPayables(List<Payable> payables) async {
     final rows = <List<dynamic>>[
       [
-        'ID', 'Date', 'Creditor', 'Description', 'Original Amount (RWF)',
+        'ID', 'Date', 'Creditor', 'Reason', 'Description', 'Original Amount (RWF)',
         'Paid (RWF)', 'Balance (RWF)', 'Status'
       ],
       ...payables.map((p) => [
-            p.id, formatDate(p.dateIncurred), p.creditorName,
+            p.id, formatDate(p.dateIncurred), p.creditorName, p.reasonLabel,
             p.description ?? '', p.originalAmount, p.amountPaid,
             p.balance, p.status,
           ]),

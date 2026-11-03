@@ -160,6 +160,34 @@ void main() {
   });
 
   group('payables', () {
+    test('creditors lists each name once with what is still owed', () async {
+      await insertPayable(amount: 80000);
+      await DatabaseHelper().insertPayable(Payable(
+        creditorName: ' kigali timber ltd',
+        originalAmount: 20000,
+        amountPaid: 5000,
+        balance: 15000,
+        status: 'partial',
+        dateIncurred: DateTime.now(),
+      ));
+      await DatabaseHelper().insertPayable(Payable(
+        creditorName: 'Amahoro Hardware',
+        originalAmount: 10000,
+        amountPaid: 10000,
+        balance: 0,
+        status: 'paid',
+        dateIncurred: DateTime.now(),
+      ));
+      final provider = PayableProvider();
+      await provider.load();
+
+      expect(provider.creditors, [
+        (name: 'Amahoro Hardware', owed: 0.0),
+        // The latest spelling wins.
+        (name: 'kigali timber ltd', owed: 95000.0),
+      ]);
+    });
+
     test('getById resolves a payable the cache never loaded', () async {
       final id = await insertPayable();
       final provider = PayableProvider();

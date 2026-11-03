@@ -19,6 +19,21 @@ class PayableProvider extends ChangeNotifier {
   double get totalOutstanding =>
       openPayables.fold(0, (sum, p) => sum + p.balance);
 
+  /// Everyone owed money before, once however their name was cased (under
+  /// its latest spelling), with what is still owed to them, sorted by name.
+  List<({String name, double owed})> get creditors {
+    final byKey = <String, ({String name, double owed})>{};
+    for (final p in _payables) {
+      final name = p.creditorName.trim();
+      final key = name.toLowerCase();
+      final owed = p.isPaid ? 0.0 : p.balance;
+      final seen = byKey[key];
+      byKey[key] = (name: seen?.name ?? name, owed: (seen?.owed ?? 0) + owed);
+    }
+    return byKey.values.toList()
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  }
+
   Future<void> load() async {
     _loading = true;
     _error = null;
@@ -32,9 +47,48 @@ class PayableProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<bool> addPayable(Payable payable) async {
+  /// Adds the payable. Money received with it, such as a loan, is deposited
+  /// into the accounts: [momoAmount] and [bankAmount] by those methods and
+  /// [cashAmount] in cash, each into the account in [accountIds], else the
+  /// first of its method. All zero, as for goods bought on credit, touches no
+  /// account. Fails, saving nothing, when the parts are more than the amount
+  /// owed. Callers reload the cash account provider afterwards.
+  Future<bool> addPayable(
+    Payable payable, {
+    double cashAmount = 0,
+    double momoAmount = 0,
+    double bankAmount = 0,
+    Map<String, int> accountIds = const {},
+  }) async {
     try {
-      final id = await _db.insertPayable(payable);
+      if (cashAmount < 0 ||
+          momoAmount < 0 ||
+          bankAmount < 0 ||
+          cashAmount + momoAmount + bankAmount >
+              payable.originalAmount + 0.005) {
+        throw ArgumentError('Received more than is owed');
+      }
+      final dbRaw = await _db.database;
+      final id = await dbRaw.transaction((txn) async {
+        final id = await txn.insert('payables', payable.toMap());
+        for (final (type, part) in [
+          ('cash', cashAmount),
+          ('momo', momoAmount),
+          ('bank', bankAmount),
+        ]) {
+          if (part <= 0) continue;
+          await DatabaseHelper.depositPayment(
+            txn,
+            type: type,
+            accountId: accountIds[type],
+            amount: part,
+            date: payable.dateIncurred,
+            note: '${payable.reasonLabel}: ${payable.creditorName}',
+            payableId: id,
+          );
+        }
+        return id;
+      });
       _payables.insert(0, payable.copyWith(id: id));
       notifyListeners();
       return true;
@@ -100,9 +154,19 @@ class PayableProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Records a repayment of [amount] to the creditor. With [fromAccounts],
+  /// it is taken out of the accounts: [momoAmount] and [bankAmount] by those
+  /// methods and the rest in cash, each from the account in [accountIds],
+  /// else the first of its method. Fails, saving nothing, when [amount] is
+  /// more than the balance or MoMo and bank are more than [amount]. Callers
+  /// reload the cash account provider afterwards.
   Future<bool> recordPayment({
     required int payableId,
     required double amount,
+    bool fromAccounts = false,
+    double momoAmount = 0,
+    double bankAmount = 0,
+    Map<String, int> accountIds = const {},
     DateTime? date,
   }) async {
     try {
@@ -115,6 +179,14 @@ class PayableProvider extends ChangeNotifier {
       }
 
       final current = _payables[idx];
+      final cashAmount = fromAccounts ? amount - momoAmount - bankAmount : 0.0;
+      if (amount <= 0 ||
+          amount > current.balance + 0.005 ||
+          momoAmount < 0 ||
+          bankAmount < 0 ||
+          cashAmount < -0.005) {
+        throw ArgumentError('Invalid repayment amounts');
+      }
       final newPaid = current.amountPaid + amount;
       final newBalance = current.originalAmount - newPaid;
       final newStatus = newBalance <= 0
@@ -127,15 +199,39 @@ class PayableProvider extends ChangeNotifier {
         payableId: payableId,
         date: date ?? DateTime.now(),
         amount: amount,
+        cashAmount: cashAmount < 0 ? 0 : cashAmount,
+        momoAmount: fromAccounts ? momoAmount : 0,
+        bankAmount: fromAccounts ? bankAmount : 0,
       );
-      await _db.insertPayablePayment(payment);
-
       final updated = current.copyWith(
         amountPaid: newPaid,
         balance: newBalance < 0 ? 0 : newBalance,
         status: newStatus,
       );
-      await _db.updatePayable(updated);
+
+      final dbRaw = await _db.database;
+      await dbRaw.transaction((txn) async {
+        final paymentId = await txn.insert('payable_payments', payment.toMap());
+        await txn.update('payables', updated.toMap(),
+            where: 'id = ?', whereArgs: [payableId]);
+        for (final (type, part) in [
+          ('cash', payment.cashAmount),
+          ('momo', payment.momoAmount),
+          ('bank', payment.bankAmount),
+        ]) {
+          if (part <= 0) continue;
+          await DatabaseHelper.depositPayment(
+            txn,
+            type: type,
+            accountId: accountIds[type],
+            amount: part,
+            date: payment.date,
+            note: 'Paid ${current.creditorName}',
+            withdraw: true,
+            payablePaymentId: paymentId,
+          );
+        }
+      });
       _payables[idx] = updated;
       notifyListeners();
       return true;

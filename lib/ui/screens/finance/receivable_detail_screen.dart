@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../../core/models/receivable.dart';
 import '../../../core/models/receivable_payment.dart';
+import '../../../core/providers/cash_account_provider.dart';
 import '../../../core/providers/receivable_provider.dart';
 import '../../../core/providers/dashboard_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
 import '../../widgets/status_chip.dart';
+import '../../widgets/repayment_dialog.dart';
 
 class ReceivableDetailScreen extends StatefulWidget {
   final int receivableId;
@@ -70,100 +71,30 @@ class _ReceivableDetailScreenState
 
   Future<void> _recordPayment(
       BuildContext context, Receivable receivable) async {
-    final amtCtrl = TextEditingController();
-    DateTime selectedDate = DateTime.now();
-    String? amountError;
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Record Payment'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                  'Outstanding: ${formatCurrency(receivable.balance)}'),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: amtCtrl,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(
-                      RegExp(r'^\d+\.?\d{0,2}'))
-                ],
-                decoration: InputDecoration(
-                  labelText: 'Payment Amount *',
-                  suffixText: 'RWF',
-                  errorText: amountError,
-                ),
-                autofocus: true,
-              ),
-              const SizedBox(height: 8),
-              const SizedBox(height: 4),
-              InkWell(
-                onTap: () async {
-                  final picked = await showDatePicker(
-                    context: ctx,
-                    initialDate: selectedDate,
-                    firstDate: DateTime(2020),
-                    lastDate: DateTime.now(),
-                  );
-                  if (picked != null) setDialogState(() => selectedDate = picked);
-                },
-                borderRadius: BorderRadius.circular(8),
-                child: InputDecorator(
-                  decoration: const InputDecoration(
-                    labelText: 'Payment Date',
-                    prefixIcon: Icon(Icons.calendar_today_outlined),
-                    isDense: true,
-                  ),
-                  child: Text(formatDate(selectedDate)),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel')),
-            ElevatedButton(
-              onPressed: () {
-                final amount = double.tryParse(amtCtrl.text) ?? 0;
-                if (amount <= 0) {
-                  setDialogState(() =>
-                      amountError = 'Enter an amount greater than 0');
-                  return;
-                }
-                if (amount > receivable.balance + 0.01) {
-                  setDialogState(() => amountError =
-                      'Cannot exceed the outstanding ${formatCurrency(receivable.balance)}');
-                  return;
-                }
-                Navigator.pop(ctx, true);
-              },
-              child: const Text('Record'),
-            ),
-          ],
-        ),
-      ),
+    final repayment = await showRepaymentDialog(
+      context,
+      balanceLabel: 'Outstanding',
+      balance: receivable.balance,
+      accountsTitle: 'Received into an account',
     );
-
-    final amount = double.tryParse(amtCtrl.text) ?? 0;
-    amtCtrl.dispose();
-    if (confirmed != true || amount <= 0 || !context.mounted) return;
+    if (repayment == null || !context.mounted) return;
 
     final messenger = ScaffoldMessenger.of(context);
     final dashboard = context.read<DashboardProvider>();
+    final cashAccounts = context.read<CashAccountProvider>();
     final ok = await context.read<ReceivableProvider>().recordPayment(
           receivableId: widget.receivableId,
-          amount: amount,
-          date: selectedDate,
+          amount: repayment.amount,
+          intoAccounts: repayment.useAccounts,
+          momoAmount: repayment.momoAmount,
+          bankAmount: repayment.bankAmount,
+          accountIds: repayment.accountIds,
+          date: repayment.date,
         );
     if (!mounted) return;
     if (ok) {
       dashboard.load();
+      cashAccounts.load();
       await _loadPayments();
       messenger.showSnackBar(
         const SnackBar(content: Text('Payment recorded')),
@@ -326,7 +257,9 @@ class _ReceivableDetailScreenState
                                 style: const TextStyle(
                                     fontWeight:
                                         FontWeight.bold)),
-                            subtitle: Text(formatDate(p.date)),
+                            subtitle: Text(p.methodsLabel.isEmpty
+                                ? formatDate(p.date)
+                                : '${formatDate(p.date)}  ·  ${p.methodsLabel}'),
                           ),
                           if (i < _payments.length - 1)
                             const Divider(height: 1),

@@ -99,6 +99,11 @@ class DatabaseHelper {
         total_cost REAL NOT NULL,
         batch_id INTEGER,
         selling_price REAL,
+        advance_receivable_id INTEGER,
+        advance_amount REAL NOT NULL DEFAULT 0,
+        cash_amount REAL NOT NULL DEFAULT 0,
+        momo_amount REAL NOT NULL DEFAULT 0,
+        bank_amount REAL NOT NULL DEFAULT 0,
         FOREIGN KEY (product_id) REFERENCES products(id)
       )
     ''');
@@ -138,6 +143,10 @@ class DatabaseHelper {
         receivable_id INTEGER NOT NULL,
         date TEXT NOT NULL,
         amount REAL NOT NULL,
+        cash_amount REAL NOT NULL DEFAULT 0,
+        momo_amount REAL NOT NULL DEFAULT 0,
+        bank_amount REAL NOT NULL DEFAULT 0,
+        stock_entry_id INTEGER,
         FOREIGN KEY (receivable_id) REFERENCES receivables(id)
       )
     ''');
@@ -147,6 +156,7 @@ class DatabaseHelper {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         creditor_name TEXT NOT NULL,
         description TEXT,
+        reason TEXT NOT NULL DEFAULT 'other',
         original_amount REAL NOT NULL,
         amount_paid REAL NOT NULL DEFAULT 0,
         balance REAL NOT NULL,
@@ -161,6 +171,9 @@ class DatabaseHelper {
         payable_id INTEGER NOT NULL,
         date TEXT NOT NULL,
         amount REAL NOT NULL,
+        cash_amount REAL NOT NULL DEFAULT 0,
+        momo_amount REAL NOT NULL DEFAULT 0,
+        bank_amount REAL NOT NULL DEFAULT 0,
         FOREIGN KEY (payable_id) REFERENCES payables(id)
       )
     ''');
@@ -198,7 +211,12 @@ class DatabaseHelper {
         type TEXT NOT NULL,
         amount REAL NOT NULL,
         note TEXT,
+        reason TEXT,
         sale_id INTEGER,
+        receivable_payment_id INTEGER,
+        stock_entry_id INTEGER,
+        payable_id INTEGER,
+        payable_payment_id INTEGER,
         FOREIGN KEY (account_id) REFERENCES cash_accounts(id)
       )
     ''');
@@ -298,6 +316,52 @@ class DatabaseHelper {
       ''');
       await db.execute(
           'ALTER TABLE cash_transactions ADD COLUMN sale_id INTEGER');
+    }
+    if (oldVersion < 5) {
+      // Earlier repayments never reached an account, so their method stays
+      // unknown (all zero).
+      for (final column in ['cash_amount', 'momo_amount', 'bank_amount']) {
+        await db.execute('ALTER TABLE receivable_payments '
+            'ADD COLUMN $column REAL NOT NULL DEFAULT 0');
+      }
+      await db.execute('ALTER TABLE cash_transactions '
+          'ADD COLUMN receivable_payment_id INTEGER');
+    }
+    if (oldVersion < 6) {
+      // Earlier restocks never touched an account or advance, so how they
+      // were paid stays unknown (all zero).
+      for (final column in [
+        'advance_receivable_id INTEGER',
+        'advance_amount REAL NOT NULL DEFAULT 0',
+        'cash_amount REAL NOT NULL DEFAULT 0',
+        'momo_amount REAL NOT NULL DEFAULT 0',
+        'bank_amount REAL NOT NULL DEFAULT 0',
+      ]) {
+        await db.execute('ALTER TABLE stock_entries ADD COLUMN $column');
+      }
+      await db.execute(
+          'ALTER TABLE receivable_payments ADD COLUMN stock_entry_id INTEGER');
+      await db.execute(
+          'ALTER TABLE cash_transactions ADD COLUMN stock_entry_id INTEGER');
+    }
+    if (oldVersion < 7) {
+      // Why earlier payables were owed was never asked.
+      await db.execute("ALTER TABLE payables "
+          "ADD COLUMN reason TEXT NOT NULL DEFAULT 'other'");
+      await db.execute(
+          'ALTER TABLE cash_transactions ADD COLUMN payable_id INTEGER');
+    }
+    if (oldVersion < 8) {
+      // Earlier payable repayments never left an account.
+      for (final column in ['cash_amount', 'momo_amount', 'bank_amount']) {
+        await db.execute('ALTER TABLE payable_payments '
+            'ADD COLUMN $column REAL NOT NULL DEFAULT 0');
+      }
+      await db.execute(
+          'ALTER TABLE cash_transactions ADD COLUMN payable_payment_id INTEGER');
+    }
+    if (oldVersion < 9) {
+      await db.execute('ALTER TABLE cash_transactions ADD COLUMN reason TEXT');
     }
   }
 
@@ -716,9 +780,27 @@ class DatabaseHelper {
     );
   }
 
+  /// Deletes the payable with its repayments, undoing what they did to the
+  /// accounts: money received with it comes back out, and repayments made
+  /// from them go back in.
   Future<int> deletePayable(int id) async {
     final db = await database;
-    return db.delete('payables', where: 'id = ?', whereArgs: [id]);
+    return db.transaction((txn) async {
+      const where = 'payable_id = ? OR payable_payment_id IN '
+          '(SELECT id FROM payable_payments WHERE payable_id = ?)';
+      final rows = await txn
+          .query('cash_transactions', where: where, whereArgs: [id, id]);
+      for (final tx in rows.map(CashTransaction.fromMap)) {
+        await txn.rawUpdate(
+          'UPDATE cash_accounts SET balance = balance - ? WHERE id = ?',
+          [tx.isDeposit ? tx.amount : -tx.amount, tx.accountId],
+        );
+      }
+      await txn.delete('cash_transactions', where: where, whereArgs: [id, id]);
+      await txn
+          .delete('payable_payments', where: 'payable_id = ?', whereArgs: [id]);
+      return txn.delete('payables', where: 'id = ?', whereArgs: [id]);
+    });
   }
 
   // ─── Payable Payments ────────────────────────────────────────────────────────
@@ -1007,16 +1089,24 @@ class DatabaseHelper {
     return db.delete('cash_transactions', where: 'id = ?', whereArgs: [id]);
   }
 
-  /// Deposits [amount] into an account of [type] ('cash', 'momo' or 'bank'):
-  /// [accountId] when given, else the oldest account of that type, else a new
-  /// one opened for it. Records the deposit against [saleId].
-  static Future<void> depositSalePayment(
+  /// Deposits [amount] into an account of [type] ('cash', 'momo' or 'bank'),
+  /// or takes it out when [withdraw] is set: [accountId] when given, else the
+  /// oldest account of that type, else a new one opened for it. The
+  /// transaction is recorded against the sale, debt repayment or restock it
+  /// belongs to.
+  static Future<void> depositPayment(
     DatabaseExecutor db, {
     required String type,
     int? accountId,
     required double amount,
     required DateTime date,
-    required int saleId,
+    required String note,
+    bool withdraw = false,
+    int? saleId,
+    int? receivablePaymentId,
+    int? stockEntryId,
+    int? payableId,
+    int? payablePaymentId,
   }) async {
     var id = accountId;
     if (id == null) {
@@ -1044,30 +1134,38 @@ class DatabaseHelper {
       CashTransaction(
         accountId: id,
         date: date,
-        type: 'deposit',
+        type: withdraw ? 'withdrawal' : 'deposit',
         amount: amount,
-        note: 'Sale #${saleId.toString().padLeft(5, '0')}',
+        note: note,
         saleId: saleId,
+        receivablePaymentId: receivablePaymentId,
+        stockEntryId: stockEntryId,
+        payableId: payableId,
+        payablePaymentId: payablePaymentId,
       ).toMap(),
     );
     await db.rawUpdate(
       'UPDATE cash_accounts SET balance = balance + ? WHERE id = ?',
-      [amount, id],
+      [withdraw ? -amount : amount, id],
     );
   }
 
-  /// Takes a sale's deposits back out of their accounts.
+  /// Takes a sale's deposits back out of their accounts, together with those
+  /// of the repayments made on its debt.
   static Future<void> reverseSalePayments(DatabaseExecutor db, int saleId) async {
-    final rows = await db.query('cash_transactions',
-        where: 'sale_id = ?', whereArgs: [saleId]);
+    const where = 'sale_id = ? OR receivable_payment_id IN ('
+        'SELECT rp.id FROM receivable_payments rp '
+        'JOIN receivables r ON r.id = rp.receivable_id WHERE r.sale_id = ?)';
+    final rows = await db
+        .query('cash_transactions', where: where, whereArgs: [saleId, saleId]);
     for (final tx in rows.map(CashTransaction.fromMap)) {
       await db.rawUpdate(
         'UPDATE cash_accounts SET balance = balance - ? WHERE id = ?',
         [tx.amount, tx.accountId],
       );
     }
-    await db.delete('cash_transactions',
-        where: 'sale_id = ?', whereArgs: [saleId]);
+    await db
+        .delete('cash_transactions', where: where, whereArgs: [saleId, saleId]);
   }
 
   Future<double> getTotalCashBalance() async {

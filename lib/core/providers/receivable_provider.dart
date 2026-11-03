@@ -20,6 +20,11 @@ class ReceivableProvider extends ChangeNotifier {
   List<Receivable> get openDebtReceivables =>
       openReceivables.where((r) => !r.isInvestment).toList();
 
+  /// Money given to suppliers ahead of goods, still to be received.
+  List<Receivable> get openSupplierAdvances => openReceivables
+      .where((r) => r.category == 'advance_supplier' && r.balance > 0)
+      .toList();
+
   List<Receivable> get openInvestments =>
       openReceivables.where((r) => r.isInvestment).toList();
 
@@ -107,9 +112,20 @@ class ReceivableProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Records a repayment of [amount]. With [intoAccounts], of which
+  /// [momoAmount] and [bankAmount] came by MoMo and bank and the rest in cash,
+  /// each part is deposited into an account of its method — the one in
+  /// [accountIds], else the first. Without it, no account is touched.
+  /// Fails, saving nothing, when [amount] is more than the balance or the
+  /// MoMo and bank parts are more than [amount]. Callers reload the cash
+  /// account provider afterwards.
   Future<bool> recordPayment({
     required int receivableId,
     required double amount,
+    bool intoAccounts = true,
+    double momoAmount = 0,
+    double bankAmount = 0,
+    Map<String, int> accountIds = const {},
     DateTime? date,
   }) async {
     try {
@@ -122,6 +138,15 @@ class ReceivableProvider extends ChangeNotifier {
       }
 
       final current = _receivables[idx];
+      if (!intoAccounts) momoAmount = bankAmount = 0;
+      final cashAmount = intoAccounts ? amount - momoAmount - bankAmount : 0.0;
+      if (amount <= 0 ||
+          amount > current.balance + 0.005 ||
+          momoAmount < 0 ||
+          bankAmount < 0 ||
+          cashAmount < -0.005) {
+        throw ArgumentError('Invalid repayment amounts');
+      }
       final newPaid = current.amountPaid + amount;
       final newBalance = current.originalAmount - newPaid;
       final newStatus = newBalance <= 0
@@ -134,15 +159,39 @@ class ReceivableProvider extends ChangeNotifier {
         receivableId: receivableId,
         date: date ?? DateTime.now(),
         amount: amount,
+        cashAmount: cashAmount < 0 ? 0 : cashAmount,
+        momoAmount: momoAmount,
+        bankAmount: bankAmount,
       );
-      await _db.insertReceivablePayment(payment);
-
       final updated = current.copyWith(
         amountPaid: newPaid,
         balance: newBalance < 0 ? 0 : newBalance,
         status: newStatus,
       );
-      await _db.updateReceivable(updated);
+
+      final dbRaw = await _db.database;
+      await dbRaw.transaction((txn) async {
+        final paymentId =
+            await txn.insert('receivable_payments', payment.toMap());
+        await txn.update('receivables', updated.toMap(),
+            where: 'id = ?', whereArgs: [receivableId]);
+        for (final (type, part) in [
+          ('cash', payment.cashAmount),
+          ('momo', payment.momoAmount),
+          ('bank', payment.bankAmount),
+        ]) {
+          if (part <= 0) continue;
+          await DatabaseHelper.depositPayment(
+            txn,
+            type: type,
+            accountId: accountIds[type],
+            amount: part,
+            date: payment.date,
+            note: 'Debt repayment: ${current.debtorName}',
+            receivablePaymentId: paymentId,
+          );
+        }
+      });
       _receivables[idx] = updated;
       notifyListeners();
       return true;

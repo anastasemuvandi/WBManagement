@@ -7,6 +7,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/confirmation_dialog.dart';
+import 'account_adjustment_dialog.dart';
 import 'cash_account_detail_screen.dart';
 
 class CashAccountsScreen extends StatelessWidget {
@@ -70,6 +71,10 @@ class CashAccountsScreen extends StatelessWidget {
                               ),
                             ),
                           ),
+                          onTopUp: () => showAccountAdjustmentDialog(context,
+                              account: accounts[i], topUp: true),
+                          onTopDown: () => showAccountAdjustmentDialog(context,
+                              account: accounts[i], topUp: false),
                           onDelete: () =>
                               _delete(context, accounts[i], provider),
                         ),
@@ -199,11 +204,15 @@ class CashAccountsScreen extends StatelessWidget {
 class _AccountTile extends StatelessWidget {
   final CashAccount account;
   final VoidCallback onTap;
+  final VoidCallback onTopUp;
+  final VoidCallback onTopDown;
   final VoidCallback onDelete;
 
   const _AccountTile({
     required this.account,
     required this.onTap,
+    required this.onTopUp,
+    required this.onTopDown,
     required this.onDelete,
   });
 
@@ -254,6 +263,9 @@ class _AccountTile extends StatelessWidget {
               PopupMenuButton<String>(
                 icon: const Icon(Icons.more_vert, size: 18),
                 itemBuilder: (_) => [
+                  const PopupMenuItem(value: 'topup', child: Text('Top Up')),
+                  const PopupMenuItem(
+                      value: 'topdown', child: Text('Top Down')),
                   const PopupMenuItem(
                       value: 'view', child: Text('View Transactions')),
                   const PopupMenuItem(
@@ -262,6 +274,8 @@ class _AccountTile extends StatelessWidget {
                           style: TextStyle(color: Colors.red))),
                 ],
                 onSelected: (v) {
+                  if (v == 'topup') onTopUp();
+                  if (v == 'topdown') onTopDown();
                   if (v == 'view') onTap();
                   if (v == 'delete') onDelete();
                 },

@@ -5,10 +5,13 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:wb_management/core/database/database_helper.dart';
 import 'package:wb_management/core/models/cash_account.dart';
+import 'package:wb_management/core/models/payable.dart';
 import 'package:wb_management/core/models/product.dart';
 import 'package:wb_management/core/models/sale.dart';
 import 'package:wb_management/core/models/sale_item.dart';
+import 'package:wb_management/core/providers/payable_provider.dart';
 import 'package:wb_management/core/providers/product_provider.dart';
+import 'package:wb_management/core/providers/receivable_provider.dart';
 import 'package:wb_management/core/providers/sale_provider.dart';
 
 /// Covers how a sale is settled: any part left owed becomes a receivable,
@@ -193,5 +196,298 @@ void main() {
       expect(await DatabaseHelper().getCashTransactions(a.id!), isEmpty);
     }
     expect(await DatabaseHelper().getReceivables(), isEmpty);
+  });
+
+  group('debt repayments', () {
+    Future<int> owedSale() async {
+      final id = await sell(debt: 30000, name: 'Jean');
+      return (await DatabaseHelper().getReceivableBySaleId(id!))!.id!;
+    }
+
+    test('are cash by default and go into the cash account', () async {
+      final receivableId = await owedSale();
+
+      expect(
+          await ReceivableProvider()
+              .recordPayment(receivableId: receivableId, amount: 12000),
+          isTrue);
+
+      expect(await balancesByType(), {'cash': 12000.0});
+      final payment =
+          (await DatabaseHelper().getReceivablePayments(receivableId)).single;
+      expect(payment.methodsLabel, 'Cash');
+      final receivable = (await DatabaseHelper().getReceivable(receivableId))!;
+      expect((receivable.balance, receivable.status), (18000.0, 'partial'));
+    });
+
+    test('split across MoMo, bank and cash fill each account', () async {
+      final receivableId = await owedSale();
+
+      await ReceivableProvider().recordPayment(
+          receivableId: receivableId,
+          amount: 30000,
+          momoAmount: 10000,
+          bankAmount: 5000);
+
+      expect(await balancesByType(),
+          {'cash': 15000.0, 'momo': 10000.0, 'bank': 5000.0});
+      final payment =
+          (await DatabaseHelper().getReceivablePayments(receivableId)).single;
+      expect(payment.methodsLabel, 'Cash + MoMo + Bank');
+      expect((await DatabaseHelper().getReceivable(receivableId))!.status,
+          'paid');
+    });
+
+    test('more than the balance, or parts above the amount, save nothing',
+        () async {
+      final receivableId = await owedSale();
+      final provider = ReceivableProvider();
+
+      expect(
+          await provider.recordPayment(
+              receivableId: receivableId, amount: 30001),
+          isFalse);
+      expect(
+          await provider.recordPayment(
+              receivableId: receivableId, amount: 10000, momoAmount: 10001),
+          isFalse);
+
+      expect(await DatabaseHelper().getReceivablePayments(receivableId),
+          isEmpty);
+      expect(await DatabaseHelper().getCashAccounts(), isEmpty);
+      expect((await DatabaseHelper().getReceivable(receivableId))!.balance,
+          30000);
+    });
+
+    test('with no account touch no balance', () async {
+      final receivableId = await owedSale();
+
+      expect(
+          await ReceivableProvider().recordPayment(
+              receivableId: receivableId,
+              amount: 10000,
+              intoAccounts: false,
+              momoAmount: 4000),
+          isTrue);
+
+      expect(await DatabaseHelper().getCashAccounts(), isEmpty);
+      final payment =
+          (await DatabaseHelper().getReceivablePayments(receivableId)).single;
+      expect((payment.amount, payment.methodsLabel), (10000.0, ''));
+      expect((await DatabaseHelper().getReceivable(receivableId))!.balance,
+          20000);
+    });
+
+    test('are taken back out of their accounts when the sale is deleted',
+        () async {
+      final saleId = await sell(debt: 20000, cash: 10000, name: 'Jean');
+      final receivable =
+          (await DatabaseHelper().getReceivableBySaleId(saleId!))!;
+      await ReceivableProvider().recordPayment(
+          receivableId: receivable.id!, amount: 20000, momoAmount: 8000);
+      expect(await balancesByType(), {'cash': 22000.0, 'momo': 8000.0});
+
+      expect(await SaleProvider().deleteSale(saleId), isTrue);
+
+      expect(await balancesByType(), {'cash': 0.0, 'momo': 0.0});
+    });
+  });
+
+  group('restock payments', () {
+    /// Restocks 4 planks at 6,000 RWF: 24,000 RWF.
+    Future<bool> restock({
+      int? advanceId,
+      double momo = 0,
+      double bank = 0,
+    }) =>
+        products.restock(
+          productId: products.products.single.id!,
+          quantity: 4,
+          purchasePrice: 6000,
+          sellingPrice: 8000,
+          advanceReceivableId: advanceId,
+          momoAmount: momo,
+          bankAmount: bank,
+        );
+
+    Future<int> giveAdvance(double amount) async {
+      await ReceivableProvider().createManual(
+        debtorName: 'Kigali Timber Ltd',
+        amount: amount,
+        category: 'advance_supplier',
+        date: DateTime.now(),
+      );
+      return (await DatabaseHelper().getReceivables()).single.id!;
+    }
+
+    test('without an advance are taken out of the accounts', () async {
+      expect(await restock(momo: 4000), isTrue);
+
+      expect(await balancesByType(), {'cash': -20000.0, 'momo': -4000.0});
+      final entry = (await products.getStockHistory(
+              products.products.single.id!))
+          .single;
+      expect((entry.cashAmount, entry.momoAmount, entry.advanceAmount),
+          (20000.0, 4000.0, 0.0));
+      final cashTx = (await DatabaseHelper().getCashTransactions(
+              (await DatabaseHelper().getCashAccounts())
+                  .firstWhere((a) => a.type == 'cash')
+                  .id!))
+          .single;
+      expect((cashTx.type, cashTx.stockEntryId), ('withdrawal', entry.id));
+    });
+
+    test('an advance larger than the cost covers it all', () async {
+      final advanceId = await giveAdvance(50000);
+
+      expect(await restock(advanceId: advanceId), isTrue);
+
+      expect(await DatabaseHelper().getCashAccounts(), isEmpty);
+      final advance = (await DatabaseHelper().getReceivable(advanceId))!;
+      expect((advance.balance, advance.status), (26000.0, 'partial'));
+      final payment =
+          (await DatabaseHelper().getReceivablePayments(advanceId)).single;
+      expect((payment.amount, payment.methodsLabel), (24000.0, 'Goods received'));
+      expect(products.products.single.quantityInPieces, 24);
+    });
+
+    test('a smaller advance is used up and the rest paid by account',
+        () async {
+      final advanceId = await giveAdvance(10000);
+
+      expect(await restock(advanceId: advanceId, bank: 14000), isTrue);
+
+      final advance = (await DatabaseHelper().getReceivable(advanceId))!;
+      expect((advance.balance, advance.status), (0.0, 'paid'));
+      expect(await balancesByType(), {'bank': -14000.0});
+      final entry = (await products.getStockHistory(
+              products.products.single.id!))
+          .single;
+      expect((entry.advanceReceivableId, entry.advanceAmount, entry.bankAmount),
+          (advanceId, 10000.0, 14000.0));
+    });
+
+    test('MoMo and bank above what is left to pay save nothing', () async {
+      final advanceId = await giveAdvance(20000);
+
+      expect(await restock(advanceId: advanceId, momo: 5000), isFalse);
+
+      expect((await DatabaseHelper().getReceivable(advanceId))!.balance, 20000);
+      expect(await DatabaseHelper().getCashAccounts(), isEmpty);
+      await products.load();
+      expect(products.products.single.quantityInPieces, 20);
+    });
+  });
+
+  group('payables', () {
+    Payable owed(String reason) => Payable(
+          creditorName: 'BK Loan',
+          reason: reason,
+          originalAmount: 100000,
+          amountPaid: 0,
+          balance: 100000,
+          status: 'open',
+          dateIncurred: DateTime.now(),
+        );
+
+    test('money received with a loan goes into the accounts', () async {
+      final provider = PayableProvider();
+
+      expect(
+          await provider.addPayable(owed('loan'),
+              cashAmount: 30000, bankAmount: 70000),
+          isTrue);
+
+      expect(await balancesByType(), {'cash': 30000.0, 'bank': 70000.0});
+      final saved = (await DatabaseHelper().getPayables()).single;
+      expect((saved.reason, saved.reasonLabel), ('loan', 'Loan received'));
+    });
+
+    test('goods on credit with no account touch no balance', () async {
+      expect(await PayableProvider().addPayable(owed('goods_credit')), isTrue);
+
+      expect(await DatabaseHelper().getCashAccounts(), isEmpty);
+      expect(await DatabaseHelper().getPayables(), hasLength(1));
+    });
+
+    test('receiving more than is owed saves nothing', () async {
+      expect(
+          await PayableProvider()
+              .addPayable(owed('loan'), cashAmount: 60000, momoAmount: 50000),
+          isFalse);
+
+      expect(await DatabaseHelper().getPayables(), isEmpty);
+      expect(await DatabaseHelper().getCashAccounts(), isEmpty);
+    });
+
+    test('deleting a payable takes its money back out', () async {
+      final provider = PayableProvider();
+      await provider.addPayable(owed('loan'), momoAmount: 100000);
+      final id = (await DatabaseHelper().getPayables()).single.id!;
+
+      expect(await provider.deletePayable(id), isTrue);
+
+      expect(await balancesByType(), {'momo': 0.0});
+    });
+
+    test('repaid from the accounts comes out of them', () async {
+      final provider = PayableProvider();
+      await provider.addPayable(owed('goods_credit'));
+      final id = (await DatabaseHelper().getPayables()).single.id!;
+
+      expect(
+          await provider.recordPayment(
+              payableId: id,
+              amount: 40000,
+              fromAccounts: true,
+              bankAmount: 15000),
+          isTrue);
+
+      expect(await balancesByType(), {'cash': -25000.0, 'bank': -15000.0});
+      final payment = (await DatabaseHelper().getPayablePayments(id)).single;
+      expect(payment.methodsLabel, 'Cash + Bank');
+      final payable = (await DatabaseHelper().getPayable(id))!;
+      expect((payable.balance, payable.status), (60000.0, 'partial'));
+    });
+
+    test('repaid outside the accounts touches no balance', () async {
+      final provider = PayableProvider();
+      await provider.addPayable(owed('goods_credit'));
+      final id = (await DatabaseHelper().getPayables()).single.id!;
+
+      expect(await provider.recordPayment(payableId: id, amount: 100000),
+          isTrue);
+
+      expect(await DatabaseHelper().getCashAccounts(), isEmpty);
+      expect((await DatabaseHelper().getPayable(id))!.status, 'paid');
+    });
+
+    test('a repayment above the balance saves nothing', () async {
+      final provider = PayableProvider();
+      await provider.addPayable(owed('goods_credit'));
+      final id = (await DatabaseHelper().getPayables()).single.id!;
+
+      expect(
+          await provider.recordPayment(
+              payableId: id, amount: 100001, fromAccounts: true),
+          isFalse);
+
+      expect(await DatabaseHelper().getPayablePayments(id), isEmpty);
+      expect(await DatabaseHelper().getCashAccounts(), isEmpty);
+    });
+
+    test('deleting a payable undoes its loan and its repayments', () async {
+      final provider = PayableProvider();
+      await provider.addPayable(owed('loan'), cashAmount: 100000);
+      final id = (await DatabaseHelper().getPayables()).single.id!;
+      await provider.recordPayment(
+          payableId: id, amount: 30000, fromAccounts: true);
+      expect(await balancesByType(), {'cash': 70000.0});
+
+      expect(await provider.deletePayable(id), isTrue);
+
+      expect(await balancesByType(), {'cash': 0.0});
+      expect(await DatabaseHelper().getPayablePayments(id), isEmpty);
+    });
   });
 }

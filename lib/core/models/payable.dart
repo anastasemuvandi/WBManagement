@@ -1,7 +1,11 @@
+import '../constants.dart';
+
 class Payable {
   final int? id;
   final String creditorName;
   final String? description;
+  // A key of [kPayableReasons].
+  final String reason;
   final double originalAmount;
   final double amountPaid;
   final double balance;
@@ -12,12 +16,15 @@ class Payable {
     this.id,
     required this.creditorName,
     this.description,
+    this.reason = 'other',
     required this.originalAmount,
     required this.amountPaid,
     required this.balance,
     required this.status,
     required this.dateIncurred,
   });
+
+  String get reasonLabel => kPayableReasons[reason]?.label ?? 'Other';
 
   bool get isOpen => status == 'open';
   bool get isPartial => status == 'partial';
@@ -29,6 +36,7 @@ class Payable {
     int? id,
     String? creditorName,
     String? description,
+    String? reason,
     double? originalAmount,
     double? amountPaid,
     double? balance,
@@ -39,6 +47,7 @@ class Payable {
         id: id ?? this.id,
         creditorName: creditorName ?? this.creditorName,
         description: description ?? this.description,
+        reason: reason ?? this.reason,
         originalAmount: originalAmount ?? this.originalAmount,
         amountPaid: amountPaid ?? this.amountPaid,
         balance: balance ?? this.balance,
@@ -50,6 +59,7 @@ class Payable {
         id: map['id'] as int?,
         creditorName: map['creditor_name'] as String,
         description: map['description'] as String?,
+        reason: map['reason'] as String? ?? 'other',
         originalAmount: (map['original_amount'] as num).toDouble(),
         amountPaid: (map['amount_paid'] as num).toDouble(),
         balance: (map['balance'] as num).toDouble(),
@@ -61,6 +71,7 @@ class Payable {
         if (id != null) 'id': id,
         'creditor_name': creditorName,
         'description': description,
+        'reason': reason,
         'original_amount': originalAmount,
         'amount_paid': amountPaid,
         'balance': balance,

@@ -124,12 +124,13 @@ class SaleProvider extends ChangeNotifier {
           ('bank', sale.bankAmount),
         ]) {
           if (amount <= 0) continue;
-          await DatabaseHelper.depositSalePayment(
+          await DatabaseHelper.depositPayment(
             txn,
             type: type,
             accountId: accountIds[type],
             amount: amount,
             date: sale.date,
+            note: 'Sale #${saleId.toString().padLeft(5, '0')}',
             saleId: saleId,
           );
         }

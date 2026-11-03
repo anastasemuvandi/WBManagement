@@ -2,11 +2,18 @@ import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../../core/models/cash_account.dart';
 import '../../../core/models/product.dart';
+import '../../../core/models/receivable.dart';
 import '../../../core/models/stock_batch.dart';
+import '../../../core/providers/cash_account_provider.dart';
 import '../../../core/providers/product_provider.dart';
 import '../../../core/providers/dashboard_provider.dart';
+import '../../../core/providers/receivable_provider.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../ui/theme/app_theme.dart';
+import '../../widgets/account_picker.dart';
+import '../../widgets/amount_field.dart';
 
 class RestockScreen extends StatefulWidget {
   final Product? preselectedProduct;
@@ -25,6 +32,12 @@ class _RestockScreenState extends State<RestockScreen> {
   final _sellPriceCtrl = TextEditingController();
   // Once the user types a selling price, a matching batch stops overwriting it.
   bool _sellPriceEdited = false;
+  final _momoCtrl = TextEditingController();
+  final _bankCtrl = TextEditingController();
+  // The supplier advance paying for this stock first, if any.
+  int? _advanceId;
+  // Account chosen per method, for methods with more than one account.
+  final Map<String, int> _accountIds = {};
   DateTime _restockDate = DateTime.now();
   bool _saving = false;
 
@@ -74,14 +87,42 @@ class _RestockScreenState extends State<RestockScreen> {
     _qtyCtrl.dispose();
     _priceCtrl.dispose();
     _sellPriceCtrl.dispose();
+    _momoCtrl.dispose();
+    _bankCtrl.dispose();
     super.dispose();
   }
+
+  static double _amount(TextEditingController c) =>
+      double.tryParse(c.text) ?? 0;
+
+  /// What the advance covers: all of the cost, or what is left of it.
+  double _fromAdvance(Receivable? advance) => advance == null
+      ? 0
+      : advance.balance < _total
+          ? advance.balance
+          : _total;
+
+  // Whatever the advance, MoMo and bank do not cover is paid in cash.
+  double _cash(Receivable? advance) =>
+      _total - _fromAdvance(advance) - _amount(_momoCtrl) - _amount(_bankCtrl);
+
+  Receivable? _advance(List<Receivable> advances) =>
+      advances.firstWhereOrNull((r) => r.id == _advanceId);
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     if (_selectedProduct == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Select a product first')),
+      );
+      return;
+    }
+    final advance =
+        _advance(context.read<ReceivableProvider>().openSupplierAdvances);
+    if (_cash(advance) < -0.005) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('MoMo and bank are more than is left to pay')),
       );
       return;
     }
@@ -92,6 +133,10 @@ class _RestockScreenState extends State<RestockScreen> {
           quantity: int.parse(_qtyCtrl.text),
           purchasePrice: double.parse(_priceCtrl.text),
           sellingPrice: double.parse(_sellPriceCtrl.text),
+          advanceReceivableId: advance?.id,
+          momoAmount: _amount(_momoCtrl),
+          bankAmount: _amount(_bankCtrl),
+          accountIds: _accountIds,
           date: _restockDate,
         );
 
@@ -99,6 +144,8 @@ class _RestockScreenState extends State<RestockScreen> {
 
     if (ok && mounted) {
       context.read<DashboardProvider>().load();
+      context.read<ReceivableProvider>().load();
+      context.read<CashAccountProvider>().load();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -107,6 +154,182 @@ class _RestockScreenState extends State<RestockScreen> {
       );
       Navigator.pop(context);
     }
+  }
+
+  /// An optional supplier advance first, then what is left by MoMo and bank,
+  /// with cash as the rest.
+  Widget _buildPayment(List<Receivable> advances, List<CashAccount> accounts) {
+    final advance = _advance(advances);
+    final fromAdvance = _fromAdvance(advance);
+    final toPay = _total - fromAdvance;
+    final cash = _cash(advance);
+    final momo = _amount(_momoCtrl);
+    final bank = _amount(_bankCtrl);
+    final grey = TextStyle(fontSize: 12, color: Colors.grey.shade600);
+
+    /// Warns when a part is more than its account holds; it is still allowed,
+    /// since not every movement of money may have been recorded.
+    Widget balanceHint(String type, double part) {
+      final options = accounts.where((a) => a.type == type).toList();
+      final account = options.firstWhereOrNull(
+              (a) => a.id == _accountIds[type]) ??
+          options.firstOrNull;
+      final balance = account?.balance ?? 0;
+      if (part <= balance + 0.005) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Text(
+          account == null
+              ? 'No ${type == 'cash' ? 'cash' : type == 'momo' ? 'MoMo' : 'bank'} account yet'
+              : 'More than ${account.name} holds (${formatCurrency(balance)})',
+          style: const TextStyle(fontSize: 11, color: AppTheme.debtColor),
+        ),
+      );
+    }
+
+    Widget picker(String type) => AccountPicker(
+          type: type,
+          accounts: accounts,
+          selectedId: _accountIds[type],
+          onChanged: (id) => setState(() => _accountIds[type] = id),
+        );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'PAYMENT',
+          style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+              color: Colors.grey.shade600,
+              letterSpacing: 0.5),
+        ),
+        const SizedBox(height: 8),
+        if (advances.isNotEmpty) ...[
+          DropdownButtonFormField<int?>(
+            initialValue: _advanceId,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: 'Paid from supplier advance',
+              prefixIcon: Icon(Icons.handshake_outlined),
+            ),
+            items: [
+              const DropdownMenuItem(
+                  value: null, child: Text('No, not from an advance')),
+              for (final a in advances)
+                DropdownMenuItem(
+                  value: a.id,
+                  child: Text(
+                    '${a.debtorName}  ·  ${formatCurrency(a.balance)} available',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+            onChanged: (id) => setState(() => _advanceId = id),
+          ),
+          if (advance != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 12, top: 6),
+              child: Text(
+                toPay <= 0.005
+                    ? 'The advance covers all of it, leaving '
+                        '${formatCurrency(advance.balance - fromAdvance)} of it.'
+                    : 'The advance covers ${formatCurrency(fromAdvance)}. '
+                        '${formatCurrency(toPay)} is left to pay.',
+                style: grey,
+              ),
+            ),
+          const SizedBox(height: 12),
+        ],
+        if (toPay > 0.005) ...[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    AmountField(
+                      controller: _momoCtrl,
+                      label: 'MoMo',
+                      onChanged: (_) => setState(() {}),
+                    ),
+                    if (momo > 0) ...[
+                      picker('momo'),
+                      balanceHint('momo', momo),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    AmountField(
+                      controller: _bankCtrl,
+                      label: 'Bank',
+                      onChanged: (_) => setState(() {}),
+                    ),
+                    if (bank > 0) ...[
+                      picker('bank'),
+                      balanceHint('bank', bank),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Card(
+            color: (cash < 0 ? AppTheme.debtColor : AppTheme.cashColor)
+                .withValues(alpha: 0.08),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.payments_outlined,
+                          size: 18,
+                          color: cash < 0
+                              ? AppTheme.debtColor
+                              : AppTheme.cashColor),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text('Cash (the rest)',
+                            style: TextStyle(fontWeight: FontWeight.w600)),
+                      ),
+                      Text(
+                        formatCurrency(cash),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: cash < 0
+                              ? AppTheme.debtColor
+                              : AppTheme.cashColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (cash < -0.005)
+                    const Text(
+                      'MoMo and bank are more than is left to pay',
+                      style:
+                          TextStyle(fontSize: 11, color: AppTheme.debtColor),
+                    ),
+                  if (cash > 0.005) ...[
+                    picker('cash'),
+                    balanceHint('cash', cash),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
   }
 
   @override
@@ -313,6 +536,11 @@ class _RestockScreenState extends State<RestockScreen> {
                     ],
                   ),
                 ),
+              ),
+              const SizedBox(height: 16),
+              _buildPayment(
+                context.watch<ReceivableProvider>().openSupplierAdvances,
+                context.watch<CashAccountProvider>().accounts,
               ),
             ],
 

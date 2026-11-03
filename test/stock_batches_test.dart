@@ -278,6 +278,18 @@ void main() {
                 note TEXT
               )
             ''');
+            await db.execute('''
+              CREATE TABLE payables (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                creditor_name TEXT NOT NULL
+              )
+            ''');
+            await db.execute('''
+              CREATE TABLE payable_payments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                payable_id INTEGER NOT NULL
+              )
+            ''');
             // Deleting a sale also clears its debt records.
             await db.execute('''
               CREATE TABLE receivables (

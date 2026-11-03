@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../../core/models/payable.dart';
 import '../../../core/models/payable_payment.dart';
 import '../../../core/providers/payable_provider.dart';
+import '../../../core/providers/cash_account_provider.dart';
 import '../../../core/providers/dashboard_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
 import '../../widgets/status_chip.dart';
+import '../../widgets/repayment_dialog.dart';
 
 class PayableDetailScreen extends StatefulWidget {
   final int payableId;
@@ -68,98 +69,30 @@ class _PayableDetailScreenState extends State<PayableDetailScreen> {
   }
 
   Future<void> _recordPayment(BuildContext context, Payable payable) async {
-    final amtCtrl = TextEditingController();
-    DateTime selectedDate = DateTime.now();
-    String? amountError;
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Record Payment'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Balance: ${formatCurrency(payable.balance)}'),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: amtCtrl,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(
-                      RegExp(r'^\d+\.?\d{0,2}'))
-                ],
-                decoration: InputDecoration(
-                  labelText: 'Payment Amount *',
-                  suffixText: 'RWF',
-                  errorText: amountError,
-                ),
-                autofocus: true,
-              ),
-              const SizedBox(height: 4),
-              InkWell(
-                onTap: () async {
-                  final picked = await showDatePicker(
-                    context: ctx,
-                    initialDate: selectedDate,
-                    firstDate: DateTime(2020),
-                    lastDate: DateTime.now(),
-                  );
-                  if (picked != null) setDialogState(() => selectedDate = picked);
-                },
-                borderRadius: BorderRadius.circular(8),
-                child: InputDecorator(
-                  decoration: const InputDecoration(
-                    labelText: 'Payment Date',
-                    prefixIcon: Icon(Icons.calendar_today_outlined),
-                    isDense: true,
-                  ),
-                  child: Text(formatDate(selectedDate)),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel')),
-            ElevatedButton(
-              onPressed: () {
-                final amount = double.tryParse(amtCtrl.text) ?? 0;
-                if (amount <= 0) {
-                  setDialogState(
-                      () => amountError = 'Enter an amount greater than 0');
-                  return;
-                }
-                if (amount > payable.balance + 0.01) {
-                  setDialogState(() => amountError =
-                      'Cannot exceed the balance of ${formatCurrency(payable.balance)}');
-                  return;
-                }
-                Navigator.pop(ctx, true);
-              },
-              child: const Text('Record'),
-            ),
-          ],
-        ),
-      ),
+    final repayment = await showRepaymentDialog(
+      context,
+      balanceLabel: 'Balance',
+      balance: payable.balance,
+      accountsTitle: 'Paid from an account',
     );
-
-    final amount = double.tryParse(amtCtrl.text) ?? 0;
-    amtCtrl.dispose();
-    if (confirmed != true || amount <= 0 || !context.mounted) return;
+    if (repayment == null || !context.mounted) return;
 
     final messenger = ScaffoldMessenger.of(context);
     final dashboard = context.read<DashboardProvider>();
+    final cashAccounts = context.read<CashAccountProvider>();
     final ok = await context.read<PayableProvider>().recordPayment(
           payableId: widget.payableId,
-          amount: amount,
-          date: selectedDate,
+          amount: repayment.amount,
+          fromAccounts: repayment.useAccounts,
+          momoAmount: repayment.momoAmount,
+          bankAmount: repayment.bankAmount,
+          accountIds: repayment.accountIds,
+          date: repayment.date,
         );
     if (!mounted) return;
     if (ok) {
       dashboard.load();
+      cashAccounts.load();
       await _loadPayments();
       messenger.showSnackBar(
         const SnackBar(content: Text('Payment recorded')),
@@ -208,6 +141,13 @@ class _PayableDetailScreenState extends State<PayableDetailScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Text(
+                          payable.reasonLabel,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ),
                       if (payable.description != null)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 12),
@@ -319,7 +259,9 @@ class _PayableDetailScreenState extends State<PayableDetailScreen> {
                             title: Text(formatCurrency(p.amount),
                                 style: const TextStyle(
                                     fontWeight: FontWeight.bold)),
-                            subtitle: Text(formatDate(p.date)),
+                            subtitle: Text(p.methodsLabel.isEmpty
+                                ? formatDate(p.date)
+                                : '${formatDate(p.date)}  ·  ${p.methodsLabel}'),
                           ),
                           if (i < _payments.length - 1)
                             const Divider(height: 1),

@@ -1,3 +1,5 @@
+import '../constants.dart';
+
 class CashTransaction {
   final int? id;
   final int accountId;
@@ -5,9 +7,17 @@ class CashTransaction {
   final String type; // 'deposit', 'withdrawal'
   final double amount;
   final String? note;
-  // Set when the transaction is a sale's payment, so deleting the sale can
-  // take it back out.
+  // For a top up or top down made by hand, a key of [kTopUpReasons] or
+  // [kTopDownReasons].
+  final String? reason;
+  // Set when the transaction is a sale's payment, a debt repayment, a
+  // restock's payment, money received with a payable or a payable repayment,
+  // so deleting the sale or payable can undo it.
   final int? saleId;
+  final int? receivablePaymentId;
+  final int? stockEntryId;
+  final int? payableId;
+  final int? payablePaymentId;
 
   const CashTransaction({
     this.id,
@@ -16,10 +26,19 @@ class CashTransaction {
     required this.type,
     required this.amount,
     this.note,
+    this.reason,
     this.saleId,
+    this.receivablePaymentId,
+    this.stockEntryId,
+    this.payableId,
+    this.payablePaymentId,
   });
 
   bool get isDeposit => type == 'deposit';
+
+  String? get reasonLabel => reason == null
+      ? null
+      : (isDeposit ? kTopUpReasons : kTopDownReasons)[reason] ?? reason;
 
   CashTransaction copyWith({
     int? id,
@@ -28,7 +47,12 @@ class CashTransaction {
     String? type,
     double? amount,
     String? note,
+    String? reason,
     int? saleId,
+    int? receivablePaymentId,
+    int? stockEntryId,
+    int? payableId,
+    int? payablePaymentId,
   }) =>
       CashTransaction(
         id: id ?? this.id,
@@ -37,7 +61,12 @@ class CashTransaction {
         type: type ?? this.type,
         amount: amount ?? this.amount,
         note: note ?? this.note,
+        reason: reason ?? this.reason,
         saleId: saleId ?? this.saleId,
+        receivablePaymentId: receivablePaymentId ?? this.receivablePaymentId,
+        stockEntryId: stockEntryId ?? this.stockEntryId,
+        payableId: payableId ?? this.payableId,
+        payablePaymentId: payablePaymentId ?? this.payablePaymentId,
       );
 
   factory CashTransaction.fromMap(Map<String, dynamic> map) => CashTransaction(
@@ -47,7 +76,12 @@ class CashTransaction {
         type: map['type'] as String,
         amount: (map['amount'] as num).toDouble(),
         note: map['note'] as String?,
+        reason: map['reason'] as String?,
         saleId: map['sale_id'] as int?,
+        receivablePaymentId: map['receivable_payment_id'] as int?,
+        stockEntryId: map['stock_entry_id'] as int?,
+        payableId: map['payable_id'] as int?,
+        payablePaymentId: map['payable_payment_id'] as int?,
       );
 
   Map<String, dynamic> toMap() => {
@@ -57,6 +91,11 @@ class CashTransaction {
         'type': type,
         'amount': amount,
         'note': note,
+        'reason': reason,
         'sale_id': saleId,
+        'receivable_payment_id': receivablePaymentId,
+        'stock_entry_id': stockEntryId,
+        'payable_id': payableId,
+        'payable_payment_id': payablePaymentId,
       };
 }

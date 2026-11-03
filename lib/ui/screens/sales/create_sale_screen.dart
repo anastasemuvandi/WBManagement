@@ -14,6 +14,7 @@ import '../../../core/providers/receivable_provider.dart';
 import '../../../core/providers/dashboard_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
+import '../../widgets/account_picker.dart';
 import '../../widgets/amount_field.dart';
 import 'sale_detail_screen.dart';
 
@@ -486,31 +487,13 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
     );
   }
 
-  /// Which account of [type] receives its amount, shown only when there is
-  /// more than one to choose from. Otherwise the payment goes to the only
-  /// account, or to a new one opened for it.
-  Widget _accountPicker(String type, List<CashAccount> accounts) {
-    final options = accounts.where((a) => a.type == type).toList();
-    if (options.length < 2) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: DropdownButtonFormField<int>(
-        initialValue: _accountIds[type] ?? options.first.id,
-        isDense: true,
-        decoration: const InputDecoration(
-          labelText: 'Into account',
-          isDense: true,
-        ),
-        items: [
-          for (final a in options)
-            DropdownMenuItem(value: a.id, child: Text(a.name)),
-        ],
-        onChanged: (id) {
-          if (id != null) _accountIds[type] = id;
-        },
-      ),
-    );
-  }
+  Widget _accountPicker(String type, List<CashAccount> accounts) =>
+      AccountPicker(
+        type: type,
+        accounts: accounts,
+        selectedId: _accountIds[type],
+        onChanged: (id) => _accountIds[type] = id,
+      );
 
   @override
   Widget build(BuildContext context) {

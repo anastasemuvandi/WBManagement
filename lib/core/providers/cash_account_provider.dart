@@ -60,6 +60,7 @@ class CashAccountProvider extends ChangeNotifier {
     required String type,
     required double amount,
     required DateTime date,
+    String? reason,
     String? note,
   }) async {
     try {
@@ -71,6 +72,7 @@ class CashAccountProvider extends ChangeNotifier {
         date: date,
         type: type,
         amount: amount,
+        reason: reason,
         note: note,
       );
       await _db.insertCashTransaction(tx);
