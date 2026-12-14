@@ -1,7 +1,7 @@
-import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../../core/database/database_helper.dart' show failureText;
 import '../../../core/models/product.dart';
 import '../../../core/models/stock_batch.dart';
 import '../../../core/providers/cash_account_provider.dart';
@@ -26,8 +26,10 @@ class _RestockScreenState extends State<RestockScreen> {
   final _qtyCtrl = TextEditingController();
   final _priceCtrl = TextEditingController();
   final _sellPriceCtrl = TextEditingController();
-  // Once the user types a selling price, a matching batch stops overwriting it.
-  bool _sellPriceEdited = false;
+  // Name of the product created when the prices differ from the selected one.
+  final _newNameCtrl = TextEditingController();
+  // Once the user edits that name, price changes stop rewriting it.
+  bool _newNameEdited = false;
   final _payment = StockPayment();
   DateTime _restockDate = DateTime.now();
   bool _saving = false;
@@ -38,31 +40,35 @@ class _RestockScreenState extends State<RestockScreen> {
     return qty * price;
   }
 
-  /// The selected product's batch with the typed purchase price, which this
-  /// restock will add to instead of opening a new batch.
-  StockBatch? _matchingBatch(List<StockBatch> batches) {
-    final price = double.tryParse(_priceCtrl.text);
-    if (price == null) return null;
-    return batches
-        .firstWhereOrNull((b) => (b.purchasePrice - price).abs() < 0.005);
+  double? get _buy => double.tryParse(_priceCtrl.text);
+  double? get _sell => double.tryParse(_sellPriceCtrl.text);
+
+  /// Where the stock goes: the selected product, a variant of it with these
+  /// prices, or, when null, a new product. Also null until a product and
+  /// both prices are entered.
+  Product? _target(ProductProvider provider) {
+    final p = _selectedProduct;
+    if (p == null || _buy == null || _sell == null) return null;
+    return provider.productForPrices(p, _buy!, _sell!);
   }
+
+  bool get _pricesEntered =>
+      _selectedProduct != null && _buy != null && _sell != null;
 
   void _selectProduct(Product? p) {
     _selectedProduct = p;
-    _sellPriceEdited = false;
+    _newNameEdited = false;
     if (p != null) {
       _priceCtrl.text = p.defaultPurchasePrice.toStringAsFixed(0);
       _sellPriceCtrl.text = p.defaultSellingPrice.toStringAsFixed(0);
     }
   }
 
-  void _onPurchasePriceChanged() {
+  void _onPriceChanged() {
     final p = _selectedProduct;
-    if (p != null && !_sellPriceEdited) {
-      final match =
-          _matchingBatch(context.read<ProductProvider>().batchesFor(p.id!));
-      _sellPriceCtrl.text =
-          (match?.sellingPrice ?? p.defaultSellingPrice).toStringAsFixed(0);
+    if (p != null && _buy != null && _sell != null && !_newNameEdited) {
+      _newNameCtrl.text =
+          context.read<ProductProvider>().variantName(p, _buy!, _sell!);
     }
     setState(() {});
   }
@@ -78,6 +84,7 @@ class _RestockScreenState extends State<RestockScreen> {
     _qtyCtrl.dispose();
     _priceCtrl.dispose();
     _sellPriceCtrl.dispose();
+    _newNameCtrl.dispose();
     _payment.dispose();
     super.dispose();
   }
@@ -99,9 +106,12 @@ class _RestockScreenState extends State<RestockScreen> {
       );
       return;
     }
+    final provider = context.read<ProductProvider>();
+    final target = _target(provider);
+    final name = target?.name ?? _newNameCtrl.text.trim();
     setState(() => _saving = true);
 
-    final ok = await context.read<ProductProvider>().restock(
+    final ok = await provider.restock(
           productId: _selectedProduct!.id!,
           quantity: int.parse(_qtyCtrl.text),
           purchasePrice: double.parse(_priceCtrl.text),
@@ -111,6 +121,7 @@ class _RestockScreenState extends State<RestockScreen> {
           momoAmount: _payment.momo,
           bankAmount: _payment.bank,
           accountIds: _payment.accountIds,
+          newProductName: target == null ? name : null,
           date: _restockDate,
         );
 
@@ -122,11 +133,16 @@ class _RestockScreenState extends State<RestockScreen> {
       context.read<CashAccountProvider>().load();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-              'Restocked ${_qtyCtrl.text} pcs of ${_selectedProduct!.name}'),
+          content: Text(target == null
+              ? 'Created $name with ${_qtyCtrl.text} pcs'
+              : 'Restocked ${_qtyCtrl.text} pcs of $name'),
         ),
       );
       Navigator.pop(context);
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(failureText(provider.error, 'Could not record the restock')),
+      ));
     }
   }
 
@@ -137,7 +153,7 @@ class _RestockScreenState extends State<RestockScreen> {
     final batches = _selectedProduct == null
         ? const <StockBatch>[]
         : provider.batchesFor(_selectedProduct!.id!);
-    final match = _matchingBatch(batches);
+    final target = _target(provider);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Restock Product')),
@@ -147,22 +163,25 @@ class _RestockScreenState extends State<RestockScreen> {
           padding: const EdgeInsets.all(16),
           children: [
             // Product picker
-            DropdownButtonFormField<Product>(
-              initialValue: _selectedProduct,
+            // Keyed by id: reloading the products makes new objects, which
+            // would no longer match the selected one.
+            DropdownButtonFormField<int>(
+              initialValue: _selectedProduct?.id,
               decoration: const InputDecoration(
                 labelText: 'Select Product *',
                 prefixIcon: Icon(Icons.carpenter_outlined),
               ),
               items: products
                   .map((p) => DropdownMenuItem(
-                        value: p,
+                        value: p.id,
                         child: Text(
                           p.name,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ))
                   .toList(),
-              onChanged: (p) => setState(() => _selectProduct(p)),
+              onChanged: (id) => setState(() => _selectProduct(
+                  products.firstWhere((p) => p.id == id))),
               validator: (v) => v == null ? 'Select a product' : null,
             ),
 
@@ -256,7 +275,7 @@ class _RestockScreenState extends State<RestockScreen> {
                       labelText: 'Purchase Price *',
                       suffixText: 'RWF',
                     ),
-                    onChanged: (_) => _onPurchasePriceChanged(),
+                    onChanged: (_) => _onPriceChanged(),
                     validator: (v) =>
                         v == null || v.isEmpty ? 'Required' : null,
                   ),
@@ -275,7 +294,7 @@ class _RestockScreenState extends State<RestockScreen> {
                       labelText: 'Selling Price *',
                       suffixText: 'RWF',
                     ),
-                    onChanged: (_) => _sellPriceEdited = true,
+                    onChanged: (_) => _onPriceChanged(),
                     validator: (v) =>
                         v == null || v.isEmpty ? 'Required' : null,
                   ),
@@ -283,33 +302,52 @@ class _RestockScreenState extends State<RestockScreen> {
               ],
             ),
 
-            if (_selectedProduct != null &&
-                double.tryParse(_priceCtrl.text) != null) ...[
+            if (_pricesEntered) ...[
               const SizedBox(height: 8),
               Row(
                 children: [
                   Icon(
-                    match != null ? Icons.merge_type : Icons.call_split,
+                    target != null ? Icons.merge_type : Icons.call_split,
                     size: 16,
                     color: Colors.grey.shade600,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      match != null
-                          ? 'Adds to the ${match.quantity} pcs already bought at '
-                              '${formatCurrency(match.purchasePrice)}. They will all '
-                              'sell at the selling price above.'
-                          : batches.isEmpty
-                              ? 'Starts this product\'s stock at this purchase price.'
-                              : 'New purchase price: this stock is kept separate '
-                                  'from the existing stock, with its own selling price.',
+                      target == null
+                          ? 'Different prices from ${_selectedProduct!.name}: '
+                              'this stock becomes a new product.'
+                          : target.id == _selectedProduct!.id
+                              ? 'Same prices: adds to ${target.name}.'
+                              : 'These prices match ${target.name}: adds '
+                                  'to it.',
                       style:
                           TextStyle(fontSize: 12, color: Colors.grey.shade600),
                     ),
                   ),
                 ],
               ),
+              if (target == null) ...[
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _newNameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'New Product Name *',
+                    prefixIcon: Icon(Icons.add_box_outlined),
+                  ),
+                  textCapitalization: TextCapitalization.words,
+                  onChanged: (_) => _newNameEdited = true,
+                  validator: (v) {
+                    final name = (v ?? '').trim().toLowerCase();
+                    if (name.isEmpty) return 'Name the new product';
+                    if (provider.products
+                        .any((p) => p.name.trim().toLowerCase() == name)) {
+                      return 'A product already has this name';
+                    }
+                    return null;
+                  },
+                ),
+              ],
             ],
 
             if (_total > 0) ...[

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../../core/database/database_helper.dart' show failureText;
 import '../../../core/models/product.dart';
 import '../../../core/providers/cash_account_provider.dart';
 import '../../../core/providers/product_provider.dart';
@@ -118,6 +119,10 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         context.read<CashAccountProvider>().load();
       }
       Navigator.pop(context);
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(failureText(provider.error, 'Could not save the product')),
+      ));
     }
   }
 
@@ -176,8 +181,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                     decoration: InputDecoration(
                       labelText: 'Purchase Price *',
                       suffixText: 'RWF',
-                      // Stock on hand keeps the prices of its own batch.
-                      helperText: _isEdit ? 'Default for next restock' : null,
+                      // A restock at other prices becomes a new product.
+                      helperText: _isEdit ? 'Restocks at other prices make a new product' : null,
                     ),
                     onChanged: (_) => setState(() {}),
                     validator: (v) => v == null || v.isEmpty
@@ -198,8 +203,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                     decoration: InputDecoration(
                       labelText: 'Selling Price *',
                       suffixText: 'RWF',
-                      // Stock on hand keeps the prices of its own batch.
-                      helperText: _isEdit ? 'Default for next restock' : null,
+                      // A restock at other prices becomes a new product.
+                      helperText: _isEdit ? 'Restocks at other prices make a new product' : null,
                     ),
                     validator: (v) => v == null || v.isEmpty
                         ? 'Required'

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../core/database/database_helper.dart' show failureText;
 import '../../../core/models/cash_account.dart';
 import '../../../core/models/cash_transaction.dart';
 import '../../../core/providers/cash_account_provider.dart';
@@ -63,13 +64,21 @@ class _CashAccountDetailScreenState extends State<CashAccountDetailScreen> {
       isDestructive: true,
     );
     if (!confirmed || !context.mounted) return;
-    final ok = await context.read<CashAccountProvider>().deleteTransaction(
+    final provider = context.read<CashAccountProvider>();
+    final ok = await provider.deleteTransaction(
           transactionId: tx.id!,
           accountId: tx.accountId,
           type: tx.type,
           amount: tx.amount,
         );
-    if (ok && mounted) _loadTransactions();
+    if (!mounted) return;
+    if (ok) {
+      _loadTransactions();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(failureText(provider.error, 'Could not delete the transaction')),
+      ));
+    }
   }
 
   @override

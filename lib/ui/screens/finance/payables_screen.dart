@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../core/database/database_helper.dart' show failureText;
 import '../../../core/constants.dart';
 import '../../../core/models/payable.dart';
 import '../../../core/providers/cash_account_provider.dart';
@@ -312,8 +313,17 @@ class PayablesScreen extends StatelessWidget {
     );
     if (confirmed && context.mounted) {
       final dashboard = context.read<DashboardProvider>();
-      await provider.deletePayable(payable.id!);
-      dashboard.load();
+      final cashAccounts = context.read<CashAccountProvider>();
+      final messenger = ScaffoldMessenger.of(context);
+      if (await provider.deletePayable(payable.id!)) {
+        dashboard.load();
+        cashAccounts.load();
+      } else {
+        messenger.showSnackBar(SnackBar(
+          content: Text(
+              failureText(provider.error, 'Could not delete the payable')),
+        ));
+      }
     }
   }
 }

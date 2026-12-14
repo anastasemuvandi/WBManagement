@@ -1,0 +1,139 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'package:wb_management/core/database/database_helper.dart';
+import 'package:wb_management/core/models/cash_account.dart';
+import 'package:wb_management/core/models/product.dart';
+import 'package:wb_management/core/providers/cash_account_provider.dart';
+import 'package:wb_management/core/providers/dashboard_provider.dart';
+import 'package:wb_management/core/providers/product_provider.dart';
+import 'package:wb_management/core/providers/receivable_provider.dart';
+import 'package:wb_management/ui/screens/inventory/restock_screen.dart';
+
+/// Drives the Restock screen: same prices add to the product, other prices
+/// make a new one under a name the user can change.
+void main() {
+  late Directory dir;
+  late ProductProvider products;
+
+  setUpAll(() async {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    dir = await Directory.systemTemp.createTemp('wb_restock_screen_test');
+    await databaseFactory.setDatabasesPath(dir.path);
+  });
+
+  tearDownAll(() async {
+    await DatabaseHelper().close();
+    await dir.delete(recursive: true);
+  });
+
+  /// Opens Restock for a plank (5,000 RWF / 7,000 RWF, 10 pcs), with a cash
+  /// account holding enough to pay for it.
+  Future<void> open(WidgetTester tester) async {
+    await tester.runAsync(() async {
+      await DatabaseHelper().clearAllData();
+      await DatabaseHelper().insertCashAccount(CashAccount(
+          name: 'Cash in Hand',
+          type: 'cash',
+          balance: 100000,
+          createdAt: DateTime(2026)));
+      products = ProductProvider();
+      await products.addProduct(const Product(
+        name: 'Pine Plank',
+        defaultPurchasePrice: 5000,
+        defaultSellingPrice: 7000,
+        quantityInPieces: 10,
+      ));
+    });
+    tester.view.physicalSize = const Size(1200, 2400);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: products),
+        ChangeNotifierProvider(create: (_) => ReceivableProvider()),
+        ChangeNotifierProvider(create: (_) => CashAccountProvider()..load()),
+        ChangeNotifierProvider(create: (_) => DashboardProvider()),
+      ],
+      child: MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => RestockScreen(
+                    preselectedProduct: products.products.single),
+              ),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+  }
+
+  /// Taps Record Restock and lets the database work finish.
+  Future<void> record(WidgetTester tester) async {
+    await tester.scrollUntilVisible(find.text('Record Restock'), 200,
+        scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text('Record Restock'));
+    for (var i = 0; i < 8; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+  }
+
+  Finder field(String label) => find.widgetWithText(TextFormField, label);
+
+  testWidgets('same prices add to the product', (tester) async {
+    await open(tester);
+
+    await tester.enterText(field('Quantity (pcs) *'), '5');
+    await tester.pump();
+    expect(find.text('Same prices: adds to Pine Plank.'), findsOneWidget);
+    expect(field('New Product Name *'), findsNothing);
+    await record(tester);
+
+    expect(find.text('Record Restock'), findsNothing);
+    expect(products.products.single.quantityInPieces, 15);
+  });
+
+  testWidgets('other prices make a new product with an editable name',
+      (tester) async {
+    await open(tester);
+
+    await tester.enterText(field('Quantity (pcs) *'), '4');
+    await tester.enterText(field('Purchase Price *'), '6000');
+    await tester.pump();
+    expect(field('New Product Name *'), findsOneWidget);
+    expect(find.text('Pine Plank (buy 6,000 RWF, sell 7,000 RWF)'),
+        findsOneWidget);
+
+    await tester.enterText(field('New Product Name *'), 'Pine Plank (new)');
+    await record(tester);
+
+    expect(products.products.map((p) => (p.name, p.quantityInPieces)),
+        unorderedEquals([('Pine Plank', 10), ('Pine Plank (new)', 4)]));
+  });
+
+  testWidgets('a new product cannot reuse an existing name', (tester) async {
+    await open(tester);
+
+    await tester.enterText(field('Quantity (pcs) *'), '4');
+    await tester.enterText(field('Selling Price *'), '9000');
+    await tester.pump();
+    await tester.enterText(field('New Product Name *'), 'pine plank');
+    await record(tester);
+
+    expect(find.text('A product already has this name'), findsOneWidget);
+    expect(products.products, hasLength(1));
+  });
+}

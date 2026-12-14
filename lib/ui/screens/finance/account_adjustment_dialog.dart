@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../core/database/database_helper.dart' show failureText;
 import '../../../core/constants.dart';
 import '../../../core/models/cash_account.dart';
 import '../../../core/providers/cash_account_provider.dart';
@@ -63,7 +64,8 @@ class _AccountAdjustmentDialogState extends State<_AccountAdjustmentDialog> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
     final note = _noteCtrl.text.trim();
-    final ok = await context.read<CashAccountProvider>().recordTransaction(
+    final provider = context.read<CashAccountProvider>();
+    final ok = await provider.recordTransaction(
           accountId: widget.account.id!,
           type: widget.topUp ? 'deposit' : 'withdrawal',
           amount: _amount,
@@ -76,9 +78,10 @@ class _AccountAdjustmentDialogState extends State<_AccountAdjustmentDialog> {
       Navigator.pop(context, true);
     } else {
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not record the transaction')),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(
+            failureText(provider.error, 'Could not record the transaction')),
+      ));
     }
   }
 
@@ -101,9 +104,16 @@ class _AccountAdjustmentDialogState extends State<_AccountAdjustmentDialog> {
               AmountField(
                 controller: _amtCtrl,
                 label: widget.topUp ? 'Amount to add *' : 'Amount to take out *',
-                validator: (v) => (double.tryParse(v ?? '') ?? 0) <= 0
-                    ? 'Enter an amount greater than 0'
-                    : null,
+                validator: (v) {
+                  final amount = double.tryParse(v ?? '') ?? 0;
+                  if (amount <= 0) return 'Enter an amount greater than 0';
+                  if (!widget.topUp &&
+                      amount > widget.account.balance + 0.005) {
+                    return 'Only ${formatCurrency(widget.account.balance)} '
+                        'in this account';
+                  }
+                  return null;
+                },
                 onChanged: (_) => setState(() {}),
               ),
               if (_amount > 0)

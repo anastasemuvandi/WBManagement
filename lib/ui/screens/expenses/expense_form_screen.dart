@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../../core/database/database_helper.dart' show failureText;
 import '../../../core/models/expense.dart';
 import '../../../core/providers/cash_account_provider.dart';
 import '../../../core/providers/expense_provider.dart';
@@ -95,6 +96,10 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     if (ok && mounted) {
       context.read<CashAccountProvider>().load();
       Navigator.pop(context);
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(failureText(provider.error, 'Could not save the expense')),
+      ));
     }
   }
 
@@ -190,6 +195,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
             const SizedBox(height: 4),
             PaymentSplit(
               title: 'Paid from an account',
+              withdrawal: true,
               total: _amount,
               useAccounts: _fromAccounts,
               onUseAccountsChanged: (v) => setState(() => _fromAccounts = v),

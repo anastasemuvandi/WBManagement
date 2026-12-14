@@ -20,6 +20,9 @@ class PaymentSplit extends StatelessWidget {
   final Map<String, int> accountIds;
   // Called whenever a typed amount or picked account changes.
   final VoidCallback onChanged;
+  // Set when the money comes out of the accounts, to warn about any part
+  // larger than its account holds.
+  final bool withdrawal;
 
   const PaymentSplit({
     super.key,
@@ -32,6 +35,7 @@ class PaymentSplit extends StatelessWidget {
     required this.accounts,
     required this.accountIds,
     required this.onChanged,
+    this.withdrawal = false,
   });
 
   static double amount(TextEditingController c) =>
@@ -46,14 +50,32 @@ class PaymentSplit extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cash = cashOf(total, momoCtrl, bankCtrl);
-    Widget picker(String type) => AccountPicker(
-          type: type,
-          accounts: accounts,
-          selectedId: accountIds[type],
-          onChanged: (id) {
-            accountIds[type] = id;
-            onChanged();
-          },
+    Widget picker(String type) => Column(
+          children: [
+            AccountPicker(
+              type: type,
+              accounts: accounts,
+              selectedId: accountIds[type],
+              onChanged: (id) {
+                accountIds[type] = id;
+                onChanged();
+              },
+            ),
+            if (withdrawal)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OverdrawHint(
+                  type: type,
+                  accounts: accounts,
+                  selectedId: accountIds[type],
+                  amount: switch (type) {
+                    'momo' => amount(momoCtrl),
+                    'bank' => amount(bankCtrl),
+                    _ => cash,
+                  },
+                ),
+              ),
+          ],
         );
 
     return Column(

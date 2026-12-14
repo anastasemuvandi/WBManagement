@@ -75,15 +75,16 @@ class CashAccountProvider extends ChangeNotifier {
         reason: reason,
         note: note,
       );
-      await _db.insertCashTransaction(tx);
+      final delta = type == 'deposit' ? amount : -amount;
+      final dbRaw = await _db.database;
+      await dbRaw.transaction((txn) async {
+        await txn.insert('cash_transactions', tx.toMap());
+        // Refuses a withdrawal larger than the balance.
+        await DatabaseHelper.changeBalance(txn, accountId, delta);
+      });
 
       final current = _accounts[idx];
-      final newBalance = type == 'deposit'
-          ? current.balance + amount
-          : current.balance - amount;
-      final updated = current.copyWith(balance: newBalance);
-      await _db.updateCashAccount(updated);
-      _accounts[idx] = updated;
+      _accounts[idx] = current.copyWith(balance: current.balance + delta);
       notifyListeners();
       return true;
     } catch (e) {
@@ -100,16 +101,19 @@ class CashAccountProvider extends ChangeNotifier {
     required double amount,
   }) async {
     try {
-      await _db.deleteCashTransaction(transactionId);
+      // Deleting a deposit takes its money back out, which the balance must
+      // still hold.
+      final delta = type == 'deposit' ? -amount : amount;
+      final dbRaw = await _db.database;
+      await dbRaw.transaction((txn) async {
+        await txn.delete('cash_transactions',
+            where: 'id = ?', whereArgs: [transactionId]);
+        await DatabaseHelper.changeBalance(txn, accountId, delta);
+      });
       final idx = _accounts.indexWhere((a) => a.id == accountId);
       if (idx != -1) {
         final current = _accounts[idx];
-        final newBalance = type == 'deposit'
-            ? current.balance - amount
-            : current.balance + amount;
-        final updated = current.copyWith(balance: newBalance);
-        await _db.updateCashAccount(updated);
-        _accounts[idx] = updated;
+        _accounts[idx] = current.copyWith(balance: current.balance + delta);
       }
       notifyListeners();
       return true;

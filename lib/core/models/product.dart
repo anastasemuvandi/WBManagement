@@ -7,6 +7,9 @@ class Product {
   final int quantityInPieces;
   final int lowStockThreshold;
   final String status;
+  // The product this one was split from when restocked at different prices,
+  // or null for an original product.
+  final int? variantOf;
 
   const Product({
     this.id,
@@ -17,7 +20,11 @@ class Product {
     this.quantityInPieces = 0,
     this.lowStockThreshold = 10,
     this.status = 'active',
+    this.variantOf,
   });
+
+  /// The original product this one and its price variants share.
+  int? get rootId => variantOf ?? id;
 
   bool get isActive => status == 'active';
   bool get isLowStock => quantityInPieces <= lowStockThreshold;
@@ -31,6 +38,7 @@ class Product {
     int? quantityInPieces,
     int? lowStockThreshold,
     String? status,
+    int? variantOf,
   }) =>
       Product(
         id: id ?? this.id,
@@ -41,6 +49,7 @@ class Product {
         quantityInPieces: quantityInPieces ?? this.quantityInPieces,
         lowStockThreshold: lowStockThreshold ?? this.lowStockThreshold,
         status: status ?? this.status,
+        variantOf: variantOf ?? this.variantOf,
       );
 
   factory Product.fromMap(Map<String, dynamic> map) => Product(
@@ -52,6 +61,7 @@ class Product {
         quantityInPieces: map['quantity_in_pieces'] as int? ?? 0,
         lowStockThreshold: map['low_stock_threshold'] as int? ?? 10,
         status: map['status'] as String? ?? 'active',
+        variantOf: map['variant_of'] as int?,
       );
 
   Map<String, dynamic> toMap() => {
@@ -63,5 +73,6 @@ class Product {
         'quantity_in_pieces': quantityInPieces,
         'low_stock_threshold': lowStockThreshold,
         'status': status,
+        'variant_of': variantOf,
       };
 }

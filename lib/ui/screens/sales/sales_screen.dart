@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../core/database/database_helper.dart' show failureText;
 import '../../../core/providers/cash_account_provider.dart';
 import '../../../core/providers/sale_provider.dart';
 import '../../../core/providers/product_provider.dart';
@@ -129,7 +130,8 @@ class _SalesScreenState extends State<SalesScreen> {
     );
     if (!confirmed || !context.mounted) return;
 
-    final ok = await context.read<SaleProvider>().deleteSale(sale.id!);
+    final sales = context.read<SaleProvider>();
+    final ok = await sales.deleteSale(sale.id!);
     if (ok && context.mounted) {
       context.read<ProductProvider>().load();
       context.read<CashAccountProvider>().load();
@@ -138,6 +140,10 @@ class _SalesScreenState extends State<SalesScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Sale deleted')),
       );
+    } else if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(failureText(sales.error, 'Could not delete the sale')),
+      ));
     }
   }
 }

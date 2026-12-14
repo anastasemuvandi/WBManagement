@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../core/database/database_helper.dart' show failureText;
 import '../../../core/models/payable.dart';
 import '../../../core/models/payable_payment.dart';
 import '../../../core/providers/payable_provider.dart';
@@ -74,13 +75,15 @@ class _PayableDetailScreenState extends State<PayableDetailScreen> {
       balanceLabel: 'Balance',
       balance: payable.balance,
       accountsTitle: 'Paid from an account',
+      withdrawal: true,
     );
     if (repayment == null || !context.mounted) return;
 
     final messenger = ScaffoldMessenger.of(context);
     final dashboard = context.read<DashboardProvider>();
     final cashAccounts = context.read<CashAccountProvider>();
-    final ok = await context.read<PayableProvider>().recordPayment(
+    final payables = context.read<PayableProvider>();
+    final ok = await payables.recordPayment(
           payableId: widget.payableId,
           amount: repayment.amount,
           fromAccounts: repayment.useAccounts,
@@ -98,9 +101,10 @@ class _PayableDetailScreenState extends State<PayableDetailScreen> {
         const SnackBar(content: Text('Payment recorded')),
       );
     } else {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Could not record payment')),
-      );
+      messenger.showSnackBar(SnackBar(
+        content:
+            Text(failureText(payables.error, 'Could not record payment')),
+      ));
     }
   }
 

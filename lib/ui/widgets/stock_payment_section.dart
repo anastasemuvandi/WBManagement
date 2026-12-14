@@ -103,25 +103,12 @@ class StockPaymentSection extends StatelessWidget {
     final bank = payment.bank;
     final grey = TextStyle(fontSize: 12, color: Colors.grey.shade600);
 
-    /// Warns when a part is more than its account holds; it is still allowed,
-    /// since not every movement of money may have been recorded.
-    Widget balanceHint(String type, double part) {
-      final options = accounts.where((a) => a.type == type).toList();
-      final account = options.firstWhereOrNull(
-              (a) => a.id == payment.accountIds[type]) ??
-          options.firstOrNull;
-      final balance = account?.balance ?? 0;
-      if (part <= balance + 0.005) return const SizedBox.shrink();
-      return Padding(
-        padding: const EdgeInsets.only(top: 4),
-        child: Text(
-          account == null
-              ? 'No ${type == 'cash' ? 'cash' : type == 'momo' ? 'MoMo' : 'bank'} account yet'
-              : 'More than ${account.name} holds (${formatCurrency(balance)})',
-          style: const TextStyle(fontSize: 11, color: AppTheme.debtColor),
-        ),
-      );
-    }
+    Widget balanceHint(String type, double part) => OverdrawHint(
+          type: type,
+          accounts: accounts,
+          selectedId: payment.accountIds[type],
+          amount: part,
+        );
 
     Widget picker(String type) => AccountPicker(
           type: type,

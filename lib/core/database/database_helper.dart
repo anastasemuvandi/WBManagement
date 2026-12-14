@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import '../constants.dart';
+import '../utils/formatters.dart';
 import '../models/product.dart';
 import '../models/sale.dart';
 import '../models/sale_item.dart';
@@ -15,6 +16,30 @@ import '../models/asset.dart';
 import '../models/cash_account.dart';
 import '../models/cash_transaction.dart';
 import '../models/customer.dart';
+
+/// Thrown when taking money out of an account would leave it below zero.
+class InsufficientFundsException implements Exception {
+  static const prefix = 'Not enough money in';
+
+  final String accountName;
+  final double balance;
+  final double needed;
+
+  const InsufficientFundsException(this.accountName, this.balance, this.needed);
+
+  String get message => '$prefix $accountName: it holds '
+      '${formatCurrency(balance)}, ${formatCurrency(needed)} is needed.';
+
+  @override
+  String toString() => message;
+}
+
+/// What to tell the user about a provider's last [error]: the reason when an
+/// account did not hold enough, else [fallback].
+String failureText(String? error, String fallback) =>
+    error != null && error.startsWith(InsufficientFundsException.prefix)
+        ? error
+        : fallback;
 
 class DatabaseHelper {
   static final DatabaseHelper _instance = DatabaseHelper._internal();
@@ -49,7 +74,8 @@ class DatabaseHelper {
         default_selling_price REAL NOT NULL DEFAULT 0,
         quantity_in_pieces INTEGER NOT NULL DEFAULT 0,
         low_stock_threshold INTEGER NOT NULL DEFAULT 10,
-        status TEXT NOT NULL DEFAULT 'active'
+        status TEXT NOT NULL DEFAULT 'active',
+        variant_of INTEGER
       )
     ''');
 
@@ -380,6 +406,9 @@ class DatabaseHelper {
       }
       await db.execute(
           'ALTER TABLE cash_transactions ADD COLUMN expense_id INTEGER');
+    }
+    if (oldVersion < 12) {
+      await db.execute('ALTER TABLE products ADD COLUMN variant_of INTEGER');
     }
   }
 
@@ -789,11 +818,13 @@ class DatabaseHelper {
           '(SELECT id FROM payable_payments WHERE payable_id = ?)';
       final rows = await txn
           .query('cash_transactions', where: where, whereArgs: [id, id]);
-      for (final tx in rows.map(CashTransaction.fromMap)) {
-        await txn.rawUpdate(
-          'UPDATE cash_accounts SET balance = balance - ? WHERE id = ?',
-          [tx.isDeposit ? tx.amount : -tx.amount, tx.accountId],
-        );
+      // Repayments go back in before the money received comes out, so an
+      // account that can cover the end result is not refused on the way.
+      final txs = rows.map(CashTransaction.fromMap).toList()
+        ..sort((a, b) => a.isDeposit == b.isDeposit ? 0 : a.isDeposit ? 1 : -1);
+      for (final tx in txs) {
+        await changeBalance(
+            txn, tx.accountId, tx.isDeposit ? -tx.amount : tx.amount);
       }
       await txn.delete('cash_transactions', where: where, whereArgs: [id, id]);
       await txn
@@ -1147,9 +1178,33 @@ class DatabaseHelper {
         expenseId: expenseId,
       ).toMap(),
     );
+    await changeBalance(db, id, withdraw ? -amount : amount);
+  }
+
+  /// Adds [delta] to the account's balance. Refuses, by throwing
+  /// [InsufficientFundsException], to take the balance below zero, so the
+  /// transaction it runs in is rolled back.
+  static Future<void> changeBalance(
+      DatabaseExecutor db, int accountId, double delta) async {
+    if (delta < 0) {
+      final rows = await db.query('cash_accounts',
+          columns: ['name', 'balance'],
+          where: 'id = ?',
+          whereArgs: [accountId],
+          limit: 1);
+      final balance =
+          rows.isEmpty ? 0.0 : (rows.first['balance'] as num).toDouble();
+      if (balance + delta < -0.005) {
+        throw InsufficientFundsException(
+          rows.isEmpty ? 'the account' : rows.first['name'] as String,
+          balance,
+          -delta,
+        );
+      }
+    }
     await db.rawUpdate(
       'UPDATE cash_accounts SET balance = balance + ? WHERE id = ?',
-      [withdraw ? -amount : amount, id],
+      [delta, accountId],
     );
   }
 
@@ -1160,10 +1215,8 @@ class DatabaseHelper {
     final rows = await db.query('cash_transactions',
         where: 'expense_id = ?', whereArgs: [expenseId]);
     for (final tx in rows.map(CashTransaction.fromMap)) {
-      await db.rawUpdate(
-        'UPDATE cash_accounts SET balance = balance - ? WHERE id = ?',
-        [tx.isDeposit ? tx.amount : -tx.amount, tx.accountId],
-      );
+      await changeBalance(
+          db, tx.accountId, tx.isDeposit ? -tx.amount : tx.amount);
     }
     await db.delete('cash_transactions',
         where: 'expense_id = ?', whereArgs: [expenseId]);
@@ -1178,10 +1231,7 @@ class DatabaseHelper {
     final rows = await db
         .query('cash_transactions', where: where, whereArgs: [saleId, saleId]);
     for (final tx in rows.map(CashTransaction.fromMap)) {
-      await db.rawUpdate(
-        'UPDATE cash_accounts SET balance = balance - ? WHERE id = ?',
-        [tx.amount, tx.accountId],
-      );
+      await changeBalance(db, tx.accountId, -tx.amount);
     }
     await db
         .delete('cash_transactions', where: where, whereArgs: [saleId, saleId]);

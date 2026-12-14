@@ -108,4 +108,15 @@ void main() {
     expect((tx.type, tx.reasonLabel, tx.note),
         ('withdrawal', 'Other', 'Lunch for workers'));
   });
+
+  testWidgets('top down above the balance is refused before saving',
+      (tester) async {
+    await open(tester, 'Top Down');
+
+    await tester.enterText(field('Amount to take out *'), '600');
+    await confirm(tester, 'Top Down');
+
+    expect(find.text('Only 500 RWF in this account'), findsOneWidget);
+    expect(accounts.accounts.single.balance, 500);
+  });
 }

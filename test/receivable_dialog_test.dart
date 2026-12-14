@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:wb_management/core/database/database_helper.dart';
+import 'package:wb_management/core/models/cash_account.dart';
 import 'package:wb_management/core/providers/cash_account_provider.dart';
 import 'package:wb_management/core/providers/receivable_provider.dart';
 import 'package:wb_management/ui/screens/finance/receivables_screen.dart';
@@ -14,8 +15,10 @@ import 'package:wb_management/ui/screens/finance/receivables_screen.dart';
 void main() {
   late Directory dir;
   late ReceivableProvider receivables;
+  late CashAccountProvider accounts;
 
   setUpAll(() async {
+    accounts = CashAccountProvider();
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
     dir = await Directory.systemTemp.createTemp('wb_receivable_dialog_test');
@@ -30,13 +33,21 @@ void main() {
   Future<void> openDialog(WidgetTester tester) async {
     await tester.runAsync(() async {
       await DatabaseHelper().clearAllData();
+      for (final type in ['cash', 'bank']) {
+        await DatabaseHelper().insertCashAccount(CashAccount(
+            name: '$type account',
+            type: type,
+            balance: 100000,
+            createdAt: DateTime(2026)));
+      }
       receivables = ReceivableProvider();
       await receivables.load();
+      await accounts.load();
     });
     await tester.pumpWidget(MultiProvider(
       providers: [
         ChangeNotifierProvider.value(value: receivables),
-        ChangeNotifierProvider(create: (_) => CashAccountProvider()),
+        ChangeNotifierProvider.value(value: accounts),
       ],
       child: const MaterialApp(home: Scaffold(body: ReceivablesScreen())),
     ));
@@ -82,7 +93,7 @@ void main() {
     final accounts =
         await tester.runAsync(() => DatabaseHelper().getCashAccounts());
     expect({for (final a in accounts!) a.type: a.balance},
-        {'bank': -40000.0, 'cash': -10000.0});
+        {'bank': 60000.0, 'cash': 90000.0});
     await tester.pump(const Duration(seconds: 5));
   });
 }

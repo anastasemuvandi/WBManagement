@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../core/database/database_helper.dart' show failureText;
 import '../../../core/models/receivable.dart';
 import '../../../core/providers/cash_account_provider.dart';
 import '../../../core/providers/receivable_provider.dart';
@@ -202,6 +203,7 @@ class ReceivablesScreen extends StatelessWidget {
                   const SizedBox(height: 4),
                   PaymentSplit(
                     title: 'Paid from an account',
+                    withdrawal: true,
                     total: amount(),
                     useAccounts: paidOut,
                     onUseAccountsChanged: (v) =>
@@ -239,7 +241,8 @@ class ReceivablesScreen extends StatelessWidget {
     if (confirmed != true || !context.mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     final cashAccounts = context.read<CashAccountProvider>();
-    final ok = await context.read<ReceivableProvider>().createManual(
+    final receivables = context.read<ReceivableProvider>();
+    final ok = await receivables.createManual(
           debtorName: nameCtrl.text.trim(),
           amount: amount(),
           category: category,
@@ -255,7 +258,7 @@ class ReceivablesScreen extends StatelessWidget {
     messenger.showSnackBar(SnackBar(
       content: Text(ok
           ? 'Receivable from ${nameCtrl.text.trim()} added'
-          : 'Could not add the receivable'),
+          : failureText(receivables.error, 'Could not add the receivable')),
     ));
   }
 }

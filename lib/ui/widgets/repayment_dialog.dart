@@ -25,6 +25,7 @@ Future<Repayment?> showRepaymentDialog(
   required String balanceLabel,
   required double balance,
   required String accountsTitle,
+  bool withdrawal = false,
 }) =>
     showDialog<Repayment>(
       context: context,
@@ -32,6 +33,7 @@ Future<Repayment?> showRepaymentDialog(
         balanceLabel: balanceLabel,
         balance: balance,
         accountsTitle: accountsTitle,
+        withdrawal: withdrawal,
       ),
     );
 
@@ -41,11 +43,13 @@ class _RepaymentDialog extends StatefulWidget {
   final String balanceLabel;
   final double balance;
   final String accountsTitle;
+  final bool withdrawal;
 
   const _RepaymentDialog({
     required this.balanceLabel,
     required this.balance,
     required this.accountsTitle,
+    required this.withdrawal,
   });
 
   @override
@@ -140,6 +144,7 @@ class _RepaymentDialogState extends State<_RepaymentDialog> {
               accounts: context.watch<CashAccountProvider>().accounts,
               accountIds: _accountIds,
               onChanged: () => setState(() => _partsError = null),
+              withdrawal: widget.withdrawal,
             ),
             if (_partsError != null)
               Align(
