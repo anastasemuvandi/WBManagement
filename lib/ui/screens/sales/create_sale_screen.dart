@@ -570,6 +570,9 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
                     ...List.generate(_items.length, (i) {
                       final item = _items[i];
                       return _LineItemRow(
+                        // Keyed by batch so removing a line keeps the others'
+                        // typed values with their own lines.
+                        key: ValueKey(item.batch.id),
                         item: item,
                         onQuantityChanged: (q) =>
                             setState(() => item.quantity = q),
@@ -666,6 +669,7 @@ class _LineItemRow extends StatefulWidget {
   final VoidCallback onRemove;
 
   const _LineItemRow({
+    super.key,
     required this.item,
     required this.onQuantityChanged,
     required this.onPriceChanged,
@@ -687,6 +691,16 @@ class _LineItemRowState extends State<_LineItemRow> {
         text: widget.item.unitPrice.toStringAsFixed(0));
     _qtyCtrl =
         TextEditingController(text: widget.item.quantity.toString());
+  }
+
+  @override
+  void didUpdateWidget(covariant _LineItemRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Adding the same product again raises the quantity from outside.
+    if (int.tryParse(_qtyCtrl.text) != widget.item.quantity &&
+        _qtyCtrl.text.isNotEmpty) {
+      _qtyCtrl.text = widget.item.quantity.toString();
+    }
   }
 
   @override
@@ -747,7 +761,15 @@ class _LineItemRowState extends State<_LineItemRow> {
                     decoration: const InputDecoration(
                       labelText: 'Qty (pcs)',
                       isDense: true,
+                      errorMaxLines: 2,
                     ),
+                    autovalidateMode: AutovalidateMode.always,
+                    validator: (v) {
+                      final q = int.tryParse(v ?? '') ?? 0;
+                      if (q < 1) return 'At least 1';
+                      final available = widget.item.batch.quantity;
+                      return q > available ? 'Only $available available' : null;
+                    },
                     onChanged: (v) {
                       final q = int.tryParse(v) ?? 1;
                       widget.onQuantityChanged(q < 1 ? 1 : q);
