@@ -23,6 +23,8 @@ class PaymentSplit extends StatelessWidget {
   // Set when the money comes out of the accounts, to warn about any part
   // larger than its account holds.
   final bool withdrawal;
+  // Shown under the switch when it is off.
+  final String offSubtitle;
 
   const PaymentSplit({
     super.key,
@@ -36,6 +38,7 @@ class PaymentSplit extends StatelessWidget {
     required this.accountIds,
     required this.onChanged,
     this.withdrawal = false,
+    this.offSubtitle = 'No account',
   });
 
   static double amount(TextEditingController c) =>
@@ -85,7 +88,7 @@ class PaymentSplit extends StatelessWidget {
           contentPadding: EdgeInsets.zero,
           title: Text(title),
           subtitle: Text(
-            useAccounts ? 'Split across Cash, MoMo and Bank' : 'No account',
+            useAccounts ? 'Split across Cash, MoMo and Bank' : offSubtitle,
             style: const TextStyle(fontSize: 12),
           ),
           value: useAccounts,

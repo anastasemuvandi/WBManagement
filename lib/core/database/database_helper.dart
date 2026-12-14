@@ -217,7 +217,10 @@ class DatabaseHelper {
         current_value REAL NOT NULL,
         depreciation_rate REAL,
         status TEXT NOT NULL DEFAULT 'active',
-        note TEXT
+        note TEXT,
+        cash_amount REAL NOT NULL DEFAULT 0,
+        momo_amount REAL NOT NULL DEFAULT 0,
+        bank_amount REAL NOT NULL DEFAULT 0
       )
     ''');
 
@@ -248,6 +251,7 @@ class DatabaseHelper {
         payable_payment_id INTEGER,
         receivable_id INTEGER,
         expense_id INTEGER,
+        asset_id INTEGER,
         FOREIGN KEY (account_id) REFERENCES cash_accounts(id)
       )
     ''');
@@ -409,6 +413,15 @@ class DatabaseHelper {
     }
     if (oldVersion < 12) {
       await db.execute('ALTER TABLE products ADD COLUMN variant_of INTEGER');
+    }
+    if (oldVersion < 13) {
+      // Assets registered before this were never paid from an account.
+      for (final column in ['cash_amount', 'momo_amount', 'bank_amount']) {
+        await db.execute('ALTER TABLE assets '
+            'ADD COLUMN $column REAL NOT NULL DEFAULT 0');
+      }
+      await db.execute(
+          'ALTER TABLE cash_transactions ADD COLUMN asset_id INTEGER');
     }
   }
 
@@ -1051,12 +1064,11 @@ class DatabaseHelper {
     return (result.first['val'] as num?)?.toDouble() ?? 0;
   }
 
+  /// The worth of the active assets today, depreciated where they have a
+  /// rate (see [Asset.value]).
   Future<double> getTotalAssetValue() async {
-    final db = await database;
-    final result = await db.rawQuery(
-      "SELECT SUM(current_value) as val FROM assets WHERE status = 'active'",
-    );
-    return (result.first['val'] as num?)?.toDouble() ?? 0;
+    final assets = await getAssets();
+    return assets.fold<double>(0, (sum, a) => sum + a.value);
   }
 
   Future<List<Map<String, dynamic>>> getExpensesByCategory(
@@ -1139,6 +1151,7 @@ class DatabaseHelper {
     int? payablePaymentId,
     int? receivableId,
     int? expenseId,
+    int? assetId,
   }) async {
     var id = accountId;
     if (id == null) {
@@ -1176,6 +1189,7 @@ class DatabaseHelper {
         payablePaymentId: payablePaymentId,
         receivableId: receivableId,
         expenseId: expenseId,
+        assetId: assetId,
       ).toMap(),
     );
     await changeBalance(db, id, withdraw ? -amount : amount);
@@ -1220,6 +1234,26 @@ class DatabaseHelper {
     }
     await db.delete('cash_transactions',
         where: 'expense_id = ?', whereArgs: [expenseId]);
+  }
+
+  /// Undoes an asset's account transactions: its purchase money goes back
+  /// in and, unless [purchaseOnly], the money its sale brought in comes back
+  /// out. Purchases are undone first, so an account that can cover the end
+  /// result is not refused on the way.
+  static Future<void> reverseAssetPayments(DatabaseExecutor db, int assetId,
+      {bool purchaseOnly = false}) async {
+    final where = purchaseOnly
+        ? "asset_id = ? AND type = 'withdrawal'"
+        : 'asset_id = ?';
+    final rows =
+        await db.query('cash_transactions', where: where, whereArgs: [assetId]);
+    final txs = rows.map(CashTransaction.fromMap).toList()
+      ..sort((a, b) => a.isDeposit == b.isDeposit ? 0 : a.isDeposit ? 1 : -1);
+    for (final tx in txs) {
+      await changeBalance(
+          db, tx.accountId, tx.isDeposit ? -tx.amount : tx.amount);
+    }
+    await db.delete('cash_transactions', where: where, whereArgs: [assetId]);
   }
 
   /// Takes a sale's deposits back out of their accounts, together with those

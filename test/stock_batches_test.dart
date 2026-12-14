@@ -339,6 +339,12 @@ void main() {
                 amount REAL NOT NULL
               )
             ''');
+            await db.execute('''
+              CREATE TABLE assets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL
+              )
+            ''');
             // Deleting a sale also clears its debt records.
             await db.execute('''
               CREATE TABLE receivables (

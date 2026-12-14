@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../../core/database/database_helper.dart' show failureText;
 import '../../../core/models/asset.dart';
 import '../../../core/providers/asset_provider.dart';
+import '../../../core/providers/cash_account_provider.dart';
+import '../../../core/providers/dashboard_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
 import '../../widgets/status_chip.dart';
 import '../../widgets/confirmation_dialog.dart';
+import '../../widgets/payment_split.dart';
 import 'asset_form_screen.dart';
 
 class AssetDetailScreen extends StatelessWidget {
@@ -78,19 +82,27 @@ class AssetDetailScreen extends StatelessWidget {
                         children: [
                           _stat('Purchase Cost',
                               formatCurrency(asset.purchaseCost)),
-                          _stat('Current Value',
-                              formatCurrency(asset.currentValue),
-                              color: AppTheme.secondaryColor),
-                          if (asset.depreciationRate != null)
-                            _stat('Depreciated',
+                          if (!asset.isActive)
+                            _stat(asset.status == 'sold' ? 'Sold For' : 'Value',
+                                formatCurrency(asset.currentValue),
+                                color: AppTheme.secondaryColor)
+                          else if (asset.hasDepreciation)
+                            _stat('Value Today',
                                 formatCurrency(depreciated),
-                                color: AppTheme.warningColor),
+                                color: AppTheme.warningColor)
+                          else
+                            _stat('Current Value',
+                                formatCurrency(asset.currentValue),
+                                color: AppTheme.secondaryColor),
                         ],
                       ),
+                      const SizedBox(height: 12),
+                      _row('Paid From',
+                          asset.paidFromAccounts ? asset.methodsLabel : 'No account'),
                       if (asset.depreciationRate != null) ...[
                         const SizedBox(height: 12),
                         _row('Depreciation Rate',
-                            '${asset.depreciationRate}% per year (straight-line)'),
+                            '${asset.depreciationRate}% of the cost per year (straight-line)'),
                       ],
                       if (asset.note != null) ...[
                         const Divider(height: 20),
@@ -150,40 +162,90 @@ class AssetDetailScreen extends StatelessWidget {
   Future<void> _markSold(
       BuildContext context, Asset asset, AssetProvider provider) async {
     final amtCtrl = TextEditingController(
-        text: asset.currentValue.toStringAsFixed(0));
+        text: asset.value.toStringAsFixed(0));
+    final momoCtrl = TextEditingController();
+    final bankCtrl = TextEditingController();
+    final accountIds = <String, int>{};
+    var intoAccounts = true;
+    double amount() => double.tryParse(amtCtrl.text) ?? 0;
+    double cash() =>
+        intoAccounts ? PaymentSplit.cashOf(amount(), momoCtrl, bankCtrl) : 0;
+
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Mark as Sold'),
-        content: TextFormField(
-          controller: amtCtrl,
-          keyboardType:
-              const TextInputType.numberWithOptions(decimal: true),
-          inputFormatters: [
-            FilteringTextInputFormatter.allow(
-                RegExp(r'^\d+\.?\d{0,2}'))
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => AlertDialog(
+          title: const Text('Mark as Sold'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: amtCtrl,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(
+                        RegExp(r'^\d+\.?\d{0,2}'))
+                  ],
+                  decoration: const InputDecoration(
+                    labelText: 'Sale Amount',
+                    suffixText: 'RWF',
+                  ),
+                  autofocus: true,
+                  onChanged: (_) => setState(() {}),
+                ),
+                const SizedBox(height: 4),
+                PaymentSplit(
+                  title: 'Received into an account',
+                  total: amount(),
+                  useAccounts: intoAccounts,
+                  onUseAccountsChanged: (v) =>
+                      setState(() => intoAccounts = v),
+                  momoCtrl: momoCtrl,
+                  bankCtrl: bankCtrl,
+                  accounts: ctx.watch<CashAccountProvider>().accounts,
+                  accountIds: accountIds,
+                  onChanged: () => setState(() {}),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: cash() < -0.005
+                  ? null
+                  : () => Navigator.pop(ctx, true),
+              child: const Text('Confirm'),
+            ),
           ],
-          decoration: const InputDecoration(
-            labelText: 'Sale Amount',
-            suffixText: 'RWF',
-          ),
-          autofocus: true,
         ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Confirm'),
-          ),
-        ],
       ),
     );
-    if (confirmed == true && context.mounted) {
-      final amount = double.tryParse(amtCtrl.text) ?? 0;
-      await provider.markSold(asset.id!, amount);
-      if (context.mounted) Navigator.pop(context);
+    final sale = amount();
+    final cashPart = cash();
+    final momo = intoAccounts ? PaymentSplit.amount(momoCtrl) : 0.0;
+    final bank = intoAccounts ? PaymentSplit.amount(bankCtrl) : 0.0;
+    amtCtrl.dispose();
+    momoCtrl.dispose();
+    bankCtrl.dispose();
+    if (confirmed != true || !context.mounted) return;
+    final cashAccounts = context.read<CashAccountProvider>();
+    final dashboard = context.read<DashboardProvider>();
+    final ok = await provider.markSold(asset.id!, sale,
+        cash: cashPart, momo: momo, bank: bank, accountIds: accountIds);
+    if (!context.mounted) return;
+    if (ok) {
+      cashAccounts.load();
+      dashboard.load();
+      Navigator.pop(context);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(failureText(provider.error, 'Could not record the sale')),
+      ));
     }
   }
 
@@ -208,13 +270,24 @@ class AssetDetailScreen extends StatelessWidget {
     final confirmed = await showConfirmationDialog(
       context,
       title: 'Delete Asset',
-      message: 'Permanently delete "${asset.name}" from the register?',
+      message: 'Permanently delete "${asset.name}" from the register? '
+          'Money paid for it goes back into its accounts, and money from '
+          'selling it comes back out.',
       confirmLabel: 'Delete',
       isDestructive: true,
     );
-    if (confirmed) {
-      await provider.deleteAsset(asset.id!);
+    if (!confirmed || !context.mounted) return;
+    final cashAccounts = context.read<CashAccountProvider>();
+    final dashboard = context.read<DashboardProvider>();
+    if (await provider.deleteAsset(asset.id!)) {
+      cashAccounts.load();
+      dashboard.load();
       if (context.mounted) Navigator.pop(context);
+    } else if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content:
+            Text(failureText(provider.error, 'Could not delete the asset')),
+      ));
     }
   }
 

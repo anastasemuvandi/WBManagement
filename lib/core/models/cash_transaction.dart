@@ -13,7 +13,8 @@ class CashTransaction {
   // Set when the transaction is a sale's payment, a debt repayment, a
   // restock's payment, money received with a payable or a payable repayment,
   // money given out as a receivable or an expense paid, so deleting the
-  // sale, payable or expense can undo it.
+  // sale, payable or expense can undo it. [assetId] is set on an asset's
+  // purchase (a withdrawal) and its sale (a deposit).
   final int? saleId;
   final int? receivablePaymentId;
   final int? stockEntryId;
@@ -21,6 +22,7 @@ class CashTransaction {
   final int? payablePaymentId;
   final int? receivableId;
   final int? expenseId;
+  final int? assetId;
 
   const CashTransaction({
     this.id,
@@ -37,6 +39,7 @@ class CashTransaction {
     this.payablePaymentId,
     this.receivableId,
     this.expenseId,
+    this.assetId,
   });
 
   bool get isDeposit => type == 'deposit';
@@ -60,6 +63,7 @@ class CashTransaction {
     int? payablePaymentId,
     int? receivableId,
     int? expenseId,
+    int? assetId,
   }) =>
       CashTransaction(
         id: id ?? this.id,
@@ -76,6 +80,7 @@ class CashTransaction {
         payablePaymentId: payablePaymentId ?? this.payablePaymentId,
         receivableId: receivableId ?? this.receivableId,
         expenseId: expenseId ?? this.expenseId,
+        assetId: assetId ?? this.assetId,
       );
 
   factory CashTransaction.fromMap(Map<String, dynamic> map) => CashTransaction(
@@ -93,6 +98,7 @@ class CashTransaction {
         payablePaymentId: map['payable_payment_id'] as int?,
         receivableId: map['receivable_id'] as int?,
         expenseId: map['expense_id'] as int?,
+        assetId: map['asset_id'] as int?,
       );
 
   Map<String, dynamic> toMap() => {
@@ -110,5 +116,6 @@ class CashTransaction {
         'payable_payment_id': payablePaymentId,
         'receivable_id': receivableId,
         'expense_id': expenseId,
+        'asset_id': assetId,
       };
 }

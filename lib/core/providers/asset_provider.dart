@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:sqflite/sqflite.dart' show DatabaseExecutor;
 import '../database/database_helper.dart';
 import '../models/asset.dart';
 
@@ -15,8 +16,10 @@ class AssetProvider extends ChangeNotifier {
   List<Asset> get activeAssets =>
       _assets.where((a) => a.isActive).toList();
 
+  /// What the active assets are worth today, depreciated where they have a
+  /// rate.
   double get totalCurrentValue =>
-      activeAssets.fold(0, (sum, a) => sum + a.currentValue);
+      activeAssets.fold(0, (sum, a) => sum + a.value);
 
   double get totalPurchaseCost =>
       activeAssets.fold(0, (sum, a) => sum + a.purchaseCost);
@@ -24,7 +27,7 @@ class AssetProvider extends ChangeNotifier {
   Map<String, double> get valueByCategory {
     final map = <String, double>{};
     for (final a in activeAssets) {
-      map[a.category] = (map[a.category] ?? 0) + a.currentValue;
+      map[a.category] = (map[a.category] ?? 0) + a.value;
     }
     return map;
   }
@@ -42,9 +45,22 @@ class AssetProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<bool> addAsset(Asset asset) async {
+  /// Registers [asset], taking its cash, MoMo and bank parts out of the
+  /// accounts ([accountIds] picks one per method, else the first of it). An
+  /// asset with no parts, such as one the business already had, touches no
+  /// account.
+  Future<bool> addAsset(
+    Asset asset, {
+    Map<String, int> accountIds = const {},
+  }) async {
     try {
-      final id = await _db.insertAsset(asset);
+      _checkParts(asset);
+      final dbRaw = await _db.database;
+      final id = await dbRaw.transaction((txn) async {
+        final id = await txn.insert('assets', asset.toMap());
+        await _payFromAccounts(txn, asset.copyWith(id: id), accountIds);
+        return id;
+      });
       _assets.insert(0, asset.copyWith(id: id));
       notifyListeners();
       return true;
@@ -55,12 +71,23 @@ class AssetProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> updateAsset(Asset asset) async {
+  /// Updates [asset], replacing what its purchase took out of the accounts
+  /// with its new parts. Money from selling it stays where it went.
+  Future<bool> updateAsset(
+    Asset asset, {
+    Map<String, int> accountIds = const {},
+  }) async {
     try {
-      await _db.updateAsset(asset);
-      final idx = _assets.indexWhere((a) => a.id == asset.id);
-      if (idx != -1) _assets[idx] = asset;
-      notifyListeners();
+      _checkParts(asset);
+      final dbRaw = await _db.database;
+      await dbRaw.transaction((txn) async {
+        await DatabaseHelper.reverseAssetPayments(txn, asset.id!,
+            purchaseOnly: true);
+        await txn.update('assets', asset.toMap(),
+            where: 'id = ?', whereArgs: [asset.id]);
+        await _payFromAccounts(txn, asset, accountIds);
+      });
+      _replace(asset);
       return true;
     } catch (e) {
       _error = e.toString();
@@ -69,9 +96,15 @@ class AssetProvider extends ChangeNotifier {
     }
   }
 
+  /// Deletes the asset, putting its purchase money back into the accounts
+  /// and taking out any money its sale brought in.
   Future<bool> deleteAsset(int id) async {
     try {
-      await _db.deleteAsset(id);
+      final dbRaw = await _db.database;
+      await dbRaw.transaction((txn) async {
+        await DatabaseHelper.reverseAssetPayments(txn, id);
+        await txn.delete('assets', where: 'id = ?', whereArgs: [id]);
+      });
       _assets.removeWhere((a) => a.id == id);
       notifyListeners();
       return true;
@@ -82,20 +115,108 @@ class AssetProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> markSold(int id, double saleAmount) async {
+  /// Marks the asset sold for [saleAmount], depositing the [cash], [momo]
+  /// and [bank] parts received into the accounts. With no parts, the money
+  /// went to no account.
+  Future<bool> markSold(
+    int id,
+    double saleAmount, {
+    double cash = 0,
+    double momo = 0,
+    double bank = 0,
+    Map<String, int> accountIds = const {},
+    DateTime? date,
+  }) async {
     final idx = _assets.indexWhere((a) => a.id == id);
     if (idx == -1) return false;
-    return updateAsset(
-      _assets[idx].copyWith(status: 'sold', currentValue: saleAmount),
-    );
+    final sold = _assets[idx].copyWith(status: 'sold', currentValue: saleAmount);
+    try {
+      if (cash < 0 ||
+          momo < 0 ||
+          bank < 0 ||
+          cash + momo + bank > saleAmount + 0.005) {
+        throw ArgumentError('Received more than the sale amount');
+      }
+      final dbRaw = await _db.database;
+      await dbRaw.transaction((txn) async {
+        await txn.update('assets', sold.toMap(),
+            where: 'id = ?', whereArgs: [id]);
+        for (final (type, part) in [
+          ('cash', cash),
+          ('momo', momo),
+          ('bank', bank),
+        ]) {
+          if (part <= 0) continue;
+          await DatabaseHelper.depositPayment(
+            txn,
+            type: type,
+            accountId: accountIds[type],
+            amount: part,
+            date: date ?? DateTime.now(),
+            note: 'Asset sold: ${sold.name}',
+            assetId: id,
+          );
+        }
+      });
+      _replace(sold);
+      return true;
+    } catch (e) {
+      _error = e.toString();
+      notifyListeners();
+      return false;
+    }
   }
 
   Future<bool> markDisposed(int id) async {
     final idx = _assets.indexWhere((a) => a.id == id);
     if (idx == -1) return false;
-    return updateAsset(
-      _assets[idx].copyWith(status: 'disposed', currentValue: 0),
-    );
+    final disposed =
+        _assets[idx].copyWith(status: 'disposed', currentValue: 0);
+    try {
+      await _db.updateAsset(disposed);
+      _replace(disposed);
+      return true;
+    } catch (e) {
+      _error = e.toString();
+      notifyListeners();
+      return false;
+    }
+  }
+
+  void _replace(Asset asset) {
+    final idx = _assets.indexWhere((a) => a.id == asset.id);
+    if (idx != -1) _assets[idx] = asset;
+    notifyListeners();
+  }
+
+  static void _checkParts(Asset a) {
+    if (a.cashAmount < 0 ||
+        a.momoAmount < 0 ||
+        a.bankAmount < 0 ||
+        a.cashAmount + a.momoAmount + a.bankAmount > a.purchaseCost + 0.005) {
+      throw ArgumentError('Paid more than the purchase cost');
+    }
+  }
+
+  static Future<void> _payFromAccounts(
+      DatabaseExecutor txn, Asset a, Map<String, int> accountIds) async {
+    for (final (type, part) in [
+      ('cash', a.cashAmount),
+      ('momo', a.momoAmount),
+      ('bank', a.bankAmount),
+    ]) {
+      if (part <= 0) continue;
+      await DatabaseHelper.depositPayment(
+        txn,
+        type: type,
+        accountId: accountIds[type],
+        amount: part,
+        date: a.purchaseDate,
+        note: 'Asset bought: ${a.name}',
+        withdraw: true,
+        assetId: a.id,
+      );
+    }
   }
 
   void clearError() {

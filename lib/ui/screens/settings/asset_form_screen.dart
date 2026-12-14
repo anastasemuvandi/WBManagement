@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../../core/database/database_helper.dart' show failureText;
 import '../../../core/models/asset.dart';
 import '../../../core/providers/asset_provider.dart';
+import '../../../core/providers/cash_account_provider.dart';
+import '../../../core/providers/dashboard_provider.dart';
 import '../../../core/constants.dart';
 import '../../../core/utils/formatters.dart';
+import '../../widgets/payment_split.dart';
 
 class AssetFormScreen extends StatefulWidget {
   final Asset? asset;
@@ -24,6 +28,12 @@ class _AssetFormScreenState extends State<AssetFormScreen> {
   late final TextEditingController _noteCtrl;
   late String _category;
   late DateTime _purchaseDate;
+  final _momoCtrl = TextEditingController();
+  final _bankCtrl = TextEditingController();
+  final _accountIds = <String, int>{};
+  // Off for an asset the business already had, or one bought outside the
+  // accounts: its value is recorded without touching any account.
+  bool _fromAccounts = true;
   bool _saving = false;
 
   bool get _isEdit => widget.asset != null;
@@ -42,7 +52,17 @@ class _AssetFormScreenState extends State<AssetFormScreen> {
     _noteCtrl = TextEditingController(text: a?.note ?? '');
     _category = a?.category ?? kAssetCategories.first;
     _purchaseDate = a?.purchaseDate ?? DateTime.now();
+    if (a != null) {
+      _fromAccounts = a.paidFromAccounts;
+      if (a.momoAmount > 0) _momoCtrl.text = a.momoAmount.toStringAsFixed(0);
+      if (a.bankAmount > 0) _bankCtrl.text = a.bankAmount.toStringAsFixed(0);
+    }
   }
+
+  double get _cost => double.tryParse(_costCtrl.text) ?? 0;
+  double get _cash =>
+      _fromAccounts ? PaymentSplit.cashOf(_cost, _momoCtrl, _bankCtrl) : 0;
+  double? get _rate => double.tryParse(_depRateCtrl.text);
 
   @override
   void dispose() {
@@ -51,11 +71,18 @@ class _AssetFormScreenState extends State<AssetFormScreen> {
     _valueCtrl.dispose();
     _depRateCtrl.dispose();
     _noteCtrl.dispose();
+    _momoCtrl.dispose();
+    _bankCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_cash < -0.005) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('MoMo and bank are more than the purchase cost')));
+      return;
+    }
     setState(() => _saving = true);
 
     final a = widget.asset;
@@ -71,15 +98,29 @@ class _AssetFormScreenState extends State<AssetFormScreen> {
           : double.tryParse(_depRateCtrl.text),
       status: a?.status ?? 'active',
       note: _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
+      cashAmount: _cash,
+      momoAmount: _fromAccounts ? PaymentSplit.amount(_momoCtrl) : 0,
+      bankAmount: _fromAccounts ? PaymentSplit.amount(_bankCtrl) : 0,
     );
 
     final provider = context.read<AssetProvider>();
+    final cashAccounts = context.read<CashAccountProvider>();
+    final dashboard = context.read<DashboardProvider>();
     final ok = _isEdit
-        ? await provider.updateAsset(asset)
-        : await provider.addAsset(asset);
+        ? await provider.updateAsset(asset, accountIds: _accountIds)
+        : await provider.addAsset(asset, accountIds: _accountIds);
 
+    if (!mounted) return;
     setState(() => _saving = false);
-    if (ok && mounted) Navigator.pop(context);
+    if (ok) {
+      cashAccounts.load();
+      dashboard.load();
+      Navigator.pop(context);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(failureText(provider.error, 'Could not save the asset')),
+      ));
+    }
   }
 
   @override
@@ -162,6 +203,7 @@ class _AssetFormScreenState extends State<AssetFormScreen> {
                       if (_valueCtrl.text.isEmpty) {
                         _valueCtrl.text = v;
                       }
+                      setState(() {});
                     },
                   ),
                 ),
@@ -179,8 +221,10 @@ class _AssetFormScreenState extends State<AssetFormScreen> {
                       labelText: 'Current Value *',
                       suffixText: 'RWF',
                     ),
-                    validator: (v) =>
-                        v == null || v.isEmpty ? 'Required' : null,
+                    validator: (v) => (_rate ?? 0) <= 0 &&
+                            (v == null || v.isEmpty)
+                        ? 'Required'
+                        : null,
                   ),
                 ),
               ],
@@ -201,6 +245,38 @@ class _AssetFormScreenState extends State<AssetFormScreen> {
                 suffixText: '%/yr',
                 prefixIcon: Icon(Icons.trending_down_outlined),
               ),
+              onChanged: (_) => setState(() {}),
+            ),
+            if ((_rate ?? 0) > 0)
+              Padding(
+                padding: const EdgeInsets.only(left: 12, top: 6),
+                child: Text(
+                  'Worth ${formatCurrency(Asset(
+                    name: '',
+                    category: '',
+                    purchaseDate: _purchaseDate,
+                    purchaseCost: _cost,
+                    currentValue: 0,
+                    depreciationRate: _rate,
+                  ).computeDepreciatedValue(DateTime.now()))} today: the '
+                  'cost less ${_depRateCtrl.text}% of it per year since the '
+                  'purchase date. This is used instead of the current value.',
+                  style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                ),
+              ),
+            const SizedBox(height: 4),
+            PaymentSplit(
+              title: 'Paid from an account',
+              offSubtitle: 'No account, e.g. an asset the business already had',
+              withdrawal: true,
+              total: _cost,
+              useAccounts: _fromAccounts,
+              onUseAccountsChanged: (v) => setState(() => _fromAccounts = v),
+              momoCtrl: _momoCtrl,
+              bankCtrl: _bankCtrl,
+              accounts: context.watch<CashAccountProvider>().accounts,
+              accountIds: _accountIds,
+              onChanged: () => setState(() {}),
             ),
             const SizedBox(height: 12),
 

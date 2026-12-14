@@ -171,17 +171,18 @@ class _AssetTile extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
+              // Sold and disposed assets show what they went for.
               Text(
-                formatCurrency(asset.currentValue),
+                formatCurrency(asset.isActive ? depreciated : asset.currentValue),
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   color: AppTheme.secondaryColor,
                 ),
               ),
-              if (asset.depreciationRate != null && asset.isActive)
+              if (asset.hasDepreciation && asset.isActive)
                 Text(
-                  'Depr: ${formatCurrency(depreciated)}',
+                  'Cost: ${formatCurrency(asset.purchaseCost)}',
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                       fontSize: 10, color: Colors.grey.shade500),

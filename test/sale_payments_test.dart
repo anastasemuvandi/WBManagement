@@ -5,12 +5,14 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:wb_management/core/database/database_helper.dart';
 import 'package:wb_management/core/models/cash_account.dart';
+import 'package:wb_management/core/models/asset.dart';
 import 'package:wb_management/core/models/expense.dart';
 import 'package:wb_management/core/models/payable.dart';
 import 'package:wb_management/core/models/product.dart';
 import 'package:wb_management/core/models/sale.dart';
 import 'package:wb_management/core/models/sale_item.dart';
 import 'package:wb_management/core/providers/cash_account_provider.dart';
+import 'package:wb_management/core/providers/asset_provider.dart';
 import 'package:wb_management/core/providers/expense_provider.dart';
 import 'package:wb_management/core/providers/payable_provider.dart';
 import 'package:wb_management/core/providers/product_provider.dart';
@@ -712,6 +714,94 @@ void main() {
         expect(await DatabaseHelper().getCashTransactions(a.id!), isEmpty);
       }
     });
+  });
+
+  group('assets', () {
+    setUp(fund);
+
+    Asset truck({double cash = 0, double momo = 0, double bank = 0}) => Asset(
+          name: 'Truck',
+          category: 'Vehicle',
+          purchaseDate: DateTime.now(),
+          purchaseCost: 60000,
+          currentValue: 60000,
+          cashAmount: cash,
+          momoAmount: momo,
+          bankAmount: bank,
+        );
+
+    test('bought from the accounts comes out of them', () async {
+      expect(await AssetProvider().addAsset(truck(cash: 10000, bank: 50000)),
+          isTrue);
+
+      expect(await moved(), {'cash': -10000.0, 'bank': -50000.0});
+      expect((await DatabaseHelper().getAssets()).single.methodsLabel,
+          'Cash + Bank');
+    });
+
+    test('an asset already owned is recorded without touching an account',
+        () async {
+      expect(await AssetProvider().addAsset(truck()), isTrue);
+
+      expect(await moved(), isEmpty);
+      expect(await DatabaseHelper().getTotalAssetValue(), 60000);
+    });
+
+    test('costing more than an account holds saves nothing', () async {
+      expect(await AssetProvider().addAsset(truck(cash: funds + 1)), isFalse);
+
+      expect(await DatabaseHelper().getAssets(), isEmpty);
+      expect(await moved(), isEmpty);
+    });
+
+    test('selling puts the money in, deleting undoes both', () async {
+      final provider = AssetProvider();
+      await provider.addAsset(truck(cash: 60000));
+      await provider.load();
+      final id = provider.assets.single.id!;
+
+      expect(await provider.markSold(id, 45000, momo: 45000), isTrue);
+      expect(await moved(), {'cash': -60000.0, 'momo': 45000.0});
+      expect(await DatabaseHelper().getTotalAssetValue(), 0);
+
+      // Editing a sold asset replaces only what its purchase took out.
+      expect(
+          await provider.updateAsset(provider.assets.single
+              .copyWith(cashAmount: 20000, bankAmount: 40000)),
+          isTrue);
+      expect(await moved(),
+          {'cash': -20000.0, 'momo': 45000.0, 'bank': -40000.0});
+
+      expect(await provider.deleteAsset(id), isTrue);
+      expect(await moved(), isEmpty);
+    });
+  });
+
+  test('depreciation takes the yearly rate off the cost, down to zero', () {
+    Asset bought(int daysAgo) => Asset(
+          name: 'Saw',
+          category: 'Tools',
+          purchaseDate: DateTime(2026, 1, 1).subtract(Duration(days: daysAgo)),
+          purchaseCost: 100000,
+          currentValue: 1,
+          depreciationRate: 20,
+        );
+    final asOf = DateTime(2026, 1, 1);
+
+    expect(bought(0).computeDepreciatedValue(asOf), 100000);
+    expect(bought(365).computeDepreciatedValue(asOf), closeTo(80000, 100));
+    expect(bought(730).computeDepreciatedValue(asOf), closeTo(60000, 100));
+    expect(bought(365 * 6).computeDepreciatedValue(asOf), 0);
+    // Without a rate, the value entered counts.
+    expect(
+        Asset(
+          name: 'Desk',
+          category: 'Furniture',
+          purchaseDate: asOf,
+          purchaseCost: 5000,
+          currentValue: 3000,
+        ).computeDepreciatedValue(asOf),
+        3000);
   });
 
   group('no account goes below zero', () {
