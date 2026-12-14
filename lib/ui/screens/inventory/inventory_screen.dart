@@ -180,14 +180,18 @@ class _ProductTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
+                  // Wrap so a long name pushes the badge to the next line
+                  // instead of overflowing into the value column.
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
                         product.name,
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                       if (isLow) ...[
-                        const SizedBox(width: 6),
                         Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 6, vertical: 2),
@@ -226,10 +230,13 @@ class _ProductTile extends StatelessWidget {
                           fontSize: 15,
                         ),
                       ),
-                      Text(
-                        ' / threshold: ${product.lowStockThreshold}',
-                        style: TextStyle(
-                            fontSize: 11, color: Colors.grey.shade400),
+                      Flexible(
+                        child: Text(
+                          ' / threshold: ${product.lowStockThreshold}',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 11, color: Colors.grey.shade400),
+                        ),
                       ),
                     ],
                   ),
@@ -249,6 +256,7 @@ class _ProductTile extends StatelessWidget {
                 ],
               ),
             ),
+            const SizedBox(width: 8),
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
