@@ -181,8 +181,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                     decoration: InputDecoration(
                       labelText: 'Purchase Price *',
                       suffixText: 'RWF',
-                      // A restock at other prices becomes a new product.
-                      helperText: _isEdit ? 'Restocks at other prices make a new product' : null,
+                      // A restock at another purchase price becomes a new product.
+                      helperText: _isEdit ? 'Restocks at another price make a new product' : null,
                     ),
                     onChanged: (_) => setState(() {}),
                     validator: (v) => v == null || v.isEmpty
@@ -203,8 +203,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                     decoration: InputDecoration(
                       labelText: 'Selling Price *',
                       suffixText: 'RWF',
-                      // A restock at other prices becomes a new product.
-                      helperText: _isEdit ? 'Restocks at other prices make a new product' : null,
+                      // A restock at another selling price updates it.
+                      helperText: _isEdit ? 'Restocks at another price update it' : null,
                     ),
                     validator: (v) => v == null || v.isEmpty
                         ? 'Required'

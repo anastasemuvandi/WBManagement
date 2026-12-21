@@ -14,8 +14,8 @@ import 'package:wb_management/core/providers/product_provider.dart';
 import 'package:wb_management/core/providers/receivable_provider.dart';
 import 'package:wb_management/ui/screens/inventory/restock_screen.dart';
 
-/// Drives the Restock screen: same prices add to the product, other prices
-/// make a new one under a name the user can change.
+/// Drives the Restock screen: the same purchase price adds to the product,
+/// another makes a new one under a name the user can change.
 void main() {
   late Directory dir;
   late ProductProvider products;
@@ -65,8 +65,8 @@ void main() {
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (_) => RestockScreen(
-                    preselectedProduct: products.products.single),
+                builder: (_) =>
+                    RestockScreen(preselectedProduct: products.products.single),
               ),
             ),
             child: const Text('open'),
@@ -93,12 +93,13 @@ void main() {
 
   Finder field(String label) => find.widgetWithText(TextFormField, label);
 
-  testWidgets('same prices add to the product', (tester) async {
+  testWidgets('the same purchase price adds to the product', (tester) async {
     await open(tester);
 
     await tester.enterText(field('Quantity (pcs) *'), '5');
     await tester.pump();
-    expect(find.text('Same prices: adds to Pine Plank.'), findsOneWidget);
+    expect(
+        find.text('Same purchase price: adds to Pine Plank.'), findsOneWidget);
     expect(field('New Product Name *'), findsNothing);
     await record(tester);
 
@@ -106,7 +107,8 @@ void main() {
     expect(products.products.single.quantityInPieces, 15);
   });
 
-  testWidgets('other prices make a new product with an editable name',
+  testWidgets(
+      'another purchase price makes a new product with an editable name',
       (tester) async {
     await open(tester);
 
@@ -114,8 +116,7 @@ void main() {
     await tester.enterText(field('Purchase Price *'), '6000');
     await tester.pump();
     expect(field('New Product Name *'), findsOneWidget);
-    expect(find.text('Pine Plank (buy 6,000 RWF, sell 7,000 RWF)'),
-        findsOneWidget);
+    expect(find.text('Pine Plank (buy 6,000 RWF)'), findsOneWidget);
 
     await tester.enterText(field('New Product Name *'), 'Pine Plank (new)');
     await record(tester);
@@ -124,11 +125,28 @@ void main() {
         unorderedEquals([('Pine Plank', 10), ('Pine Plank (new)', 4)]));
   });
 
-  testWidgets('a new product cannot reuse an existing name', (tester) async {
+  testWidgets('a new selling price alone updates the product', (tester) async {
     await open(tester);
 
     await tester.enterText(field('Quantity (pcs) *'), '4');
     await tester.enterText(field('Selling Price *'), '9000');
+    await tester.pump();
+    expect(
+        find.text('Same purchase price: adds to Pine Plank. '
+            'Its selling price becomes 9,000 RWF.'),
+        findsOneWidget);
+    expect(field('New Product Name *'), findsNothing);
+    await record(tester);
+
+    final plank = products.products.single;
+    expect((plank.quantityInPieces, plank.defaultSellingPrice), (14, 9000.0));
+  });
+
+  testWidgets('a new product cannot reuse an existing name', (tester) async {
+    await open(tester);
+
+    await tester.enterText(field('Quantity (pcs) *'), '4');
+    await tester.enterText(field('Purchase Price *'), '6000');
     await tester.pump();
     await tester.enterText(field('New Product Name *'), 'pine plank');
     await record(tester);

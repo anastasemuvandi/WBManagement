@@ -77,7 +77,7 @@ void main() {
     expect(products.totalStockValue, 50000);
   });
 
-  /// Restocks 4 planks at other prices than the plank's, which makes them a
+  /// Restocks 4 planks at another purchase price than the plank's, which makes them a
   /// new product, and returns it. No account is used: these tests are about
   /// the products.
   Future<Product> restockVariant(ProductProvider products, Product plank,
@@ -94,34 +94,48 @@ void main() {
     return products.products.firstWhere((p) => p.id != plank.id);
   }
 
-  test('a restock at other prices creates a new product', () async {
+  test('a restock at another purchase price creates a new product', () async {
     final (products, plank) = await addPlank();
 
     final variant = await restockVariant(products, plank);
 
     expect(products.products, hasLength(2));
-    expect(variant.name, 'Pine Plank (buy 6,000 RWF, sell 8,500 RWF)');
+    expect(variant.name, 'Pine Plank (buy 6,000 RWF)');
     expect((variant.variantOf, variant.quantityInPieces), (plank.id, 4));
     expect((variant.defaultPurchasePrice, variant.defaultSellingPrice),
         (6000.0, 8500.0));
     // The original keeps its own stock and prices.
     final original = products.products.firstWhere((p) => p.id == plank.id);
-    expect((original.quantityInPieces, original.defaultPurchasePrice,
-            original.defaultSellingPrice), (10, 5000.0, 7000.0));
+    expect((
+      original.quantityInPieces,
+      original.defaultPurchasePrice,
+      original.defaultSellingPrice
+    ), (
+      10,
+      5000.0,
+      7000.0
+    ));
     expect(products.totalStockValue, 10 * 5000 + 4 * 6000);
     expect(await DatabaseHelper().getTotalStockValue(), 74000);
   });
 
-  test('a different selling price alone also creates a new product',
-      () async {
+  test('a different selling price alone updates the product', () async {
     final (products, plank) = await addPlank();
 
-    final variant =
-        await restockVariant(products, plank, buy: 5000, name: 'Pine Plank B');
+    expect(
+        await products.restock(
+            productId: plank.id!,
+            quantity: 4,
+            purchasePrice: 5000,
+            sellingPrice: 8500,
+            fromAccounts: false),
+        isTrue);
 
-    expect(variant.name, 'Pine Plank B');
-    expect((variant.defaultPurchasePrice, variant.defaultSellingPrice),
-        (5000.0, 8500.0));
+    final product = products.products.single;
+    expect((product.id, product.quantityInPieces, product.defaultSellingPrice),
+        (plank.id, 14, 8500.0));
+    final batch = products.batchesFor(plank.id!).single;
+    expect((batch.quantity, batch.sellingPrice), (14, 8500.0));
   });
 
   test('a restock at the same prices adds to the product', () async {
@@ -143,7 +157,7 @@ void main() {
         unorderedEquals([(10, batch.id), (5, batch.id)]));
   });
 
-  test('prices matching an existing variant add to that variant', () async {
+  test('a purchase price matching a variant adds to that variant', () async {
     final (products, plank) = await addPlank();
     final variant = await restockVariant(products, plank);
 
@@ -153,14 +167,15 @@ void main() {
         productId: variant.id!,
         quantity: 2,
         purchasePrice: 6000,
-        sellingPrice: 8500,
+        sellingPrice: 9000,
         fromAccounts: false);
 
     expect(products.products, hasLength(2));
-    expect(products.products.firstWhere((p) => p.id == variant.id)
-        .quantityInPieces, 10);
-    // From the variant, the original's prices lead back to the original.
-    expect(products.productForPrices(variant, 5000, 7000)?.id, plank.id);
+    final updated = products.products.firstWhere((p) => p.id == variant.id);
+    expect(
+        (updated.quantityInPieces, updated.defaultSellingPrice), (10, 9000.0));
+    // From the variant, the original's purchase price leads back to it.
+    expect(products.productForPrice(variant, 5000)?.id, plank.id);
   });
 
   test('a sale draws from its batch and is costed at that batch', () async {
@@ -181,8 +196,7 @@ void main() {
     expect(cogs, 3 * 6000);
   });
 
-  test('a sale larger than its batch is refused and saves nothing',
-      () async {
+  test('a sale larger than its batch is refused and saves nothing', () async {
     final (products, plank) = await addPlank(stock: 2);
     final batch = products.batchesFor(plank.id!).single;
     final sales = SaleProvider();
@@ -213,8 +227,7 @@ void main() {
   test('deleting a sale returns its pieces to their batch', () async {
     final (products, plank) = await addPlank();
     final variant = await restockVariant(products, plank);
-    final saleId =
-        await sell(products.batchesFor(variant.id!).single, 4, 8500);
+    final saleId = await sell(products.batchesFor(variant.id!).single, 4, 8500);
 
     await products.load();
     expect(products.batchesFor(variant.id!), isEmpty);
@@ -222,8 +235,11 @@ void main() {
     expect(await SaleProvider().deleteSale(saleId!), isTrue);
     await products.load();
     expect(products.batchesFor(variant.id!).single.quantity, 4);
-    expect(products.products.firstWhere((p) => p.id == variant.id)
-        .quantityInPieces, 4);
+    expect(
+        products.products
+            .firstWhere((p) => p.id == variant.id)
+            .quantityInPieces,
+        4);
   });
 
   test('editing a product leaves its stock alone', () async {

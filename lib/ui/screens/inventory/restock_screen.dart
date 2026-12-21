@@ -26,9 +26,10 @@ class _RestockScreenState extends State<RestockScreen> {
   final _qtyCtrl = TextEditingController();
   final _priceCtrl = TextEditingController();
   final _sellPriceCtrl = TextEditingController();
-  // Name of the product created when the prices differ from the selected one.
+  // Name of the product created when the purchase price differs from the
+  // selected one's.
   final _newNameCtrl = TextEditingController();
-  // Once the user edits that name, price changes stop rewriting it.
+  // Once the user edits that name, purchase price changes stop rewriting it.
   bool _newNameEdited = false;
   final _payment = StockPayment();
   DateTime _restockDate = DateTime.now();
@@ -43,14 +44,17 @@ class _RestockScreenState extends State<RestockScreen> {
   double? get _buy => double.tryParse(_priceCtrl.text);
   double? get _sell => double.tryParse(_sellPriceCtrl.text);
 
-  /// Where the stock goes: the selected product, a variant of it with these
-  /// prices, or, when null, a new product. Also null until a product and
-  /// both prices are entered.
+  /// Where the stock goes: the selected product, a variant of it bought at
+  /// this purchase price, or, when null, a new product. Also null until a
+  /// product and both prices are entered.
   Product? _target(ProductProvider provider) {
     final p = _selectedProduct;
     if (p == null || _buy == null || _sell == null) return null;
-    return provider.productForPrices(p, _buy!, _sell!);
+    return provider.productForPrice(p, _buy!);
   }
+
+  bool _sameSelling(Product p) =>
+      (p.defaultSellingPrice - _sell!).abs() < 0.005;
 
   bool get _pricesEntered =>
       _selectedProduct != null && _buy != null && _sell != null;
@@ -66,9 +70,8 @@ class _RestockScreenState extends State<RestockScreen> {
 
   void _onPriceChanged() {
     final p = _selectedProduct;
-    if (p != null && _buy != null && _sell != null && !_newNameEdited) {
-      _newNameCtrl.text =
-          context.read<ProductProvider>().variantName(p, _buy!, _sell!);
+    if (p != null && _buy != null && !_newNameEdited) {
+      _newNameCtrl.text = context.read<ProductProvider>().variantName(p, _buy!);
     }
     setState(() {});
   }
@@ -112,18 +115,18 @@ class _RestockScreenState extends State<RestockScreen> {
     setState(() => _saving = true);
 
     final ok = await provider.restock(
-          productId: _selectedProduct!.id!,
-          quantity: int.parse(_qtyCtrl.text),
-          purchasePrice: double.parse(_priceCtrl.text),
-          sellingPrice: double.parse(_sellPriceCtrl.text),
-          advanceReceivableId: advance?.id,
-          advanceAmount: _payment.typedAdvance,
-          momoAmount: _payment.momo,
-          bankAmount: _payment.bank,
-          accountIds: _payment.accountIds,
-          newProductName: target == null ? name : null,
-          date: _restockDate,
-        );
+      productId: _selectedProduct!.id!,
+      quantity: int.parse(_qtyCtrl.text),
+      purchasePrice: double.parse(_priceCtrl.text),
+      sellingPrice: double.parse(_sellPriceCtrl.text),
+      advanceReceivableId: advance?.id,
+      advanceAmount: _payment.typedAdvance,
+      momoAmount: _payment.momo,
+      bankAmount: _payment.bank,
+      accountIds: _payment.accountIds,
+      newProductName: target == null ? name : null,
+      date: _restockDate,
+    );
 
     setState(() => _saving = false);
 
@@ -141,7 +144,8 @@ class _RestockScreenState extends State<RestockScreen> {
       Navigator.pop(context);
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(failureText(provider.error, 'Could not record the restock')),
+        content:
+            Text(failureText(provider.error, 'Could not record the restock')),
       ));
     }
   }
@@ -180,8 +184,8 @@ class _RestockScreenState extends State<RestockScreen> {
                         ),
                       ))
                   .toList(),
-              onChanged: (id) => setState(() => _selectProduct(
-                  products.firstWhere((p) => p.id == id))),
+              onChanged: (id) => setState(
+                  () => _selectProduct(products.firstWhere((p) => p.id == id))),
               validator: (v) => v == null ? 'Select a product' : null,
             ),
 
@@ -315,12 +319,18 @@ class _RestockScreenState extends State<RestockScreen> {
                   Expanded(
                     child: Text(
                       target == null
-                          ? 'Different prices from ${_selectedProduct!.name}: '
-                              'this stock becomes a new product.'
-                          : target.id == _selectedProduct!.id
-                              ? 'Same prices: adds to ${target.name}.'
-                              : 'These prices match ${target.name}: adds '
-                                  'to it.',
+                          ? 'Different purchase price from '
+                              '${_selectedProduct!.name}: this stock becomes '
+                              'a new product.'
+                          : (target.id == _selectedProduct!.id
+                                  ? 'Same purchase price: adds to '
+                                      '${target.name}.'
+                                  : 'This purchase price matches '
+                                      '${target.name}: adds to it.') +
+                              (_sameSelling(target)
+                                  ? ''
+                                  : ' Its selling price becomes '
+                                      '${formatCurrency(_sell!)}.'),
                       style:
                           TextStyle(fontSize: 12, color: Colors.grey.shade600),
                     ),

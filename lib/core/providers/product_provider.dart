@@ -130,34 +130,31 @@ class ProductProvider extends ChangeNotifier {
     return updateProduct(updated);
   }
 
-  /// The product restocking [product] at these prices adds to: itself when
-  /// its prices are the same, else one of its price variants with exactly
-  /// these prices. Null when a new variant is needed.
-  Product? productForPrices(
-      Product product, double purchasePrice, double sellingPrice) {
-    bool same(double a, double b) => (a - b).abs() < 0.005;
+  /// The product restocking [product] at [purchasePrice] adds to: itself
+  /// when it is bought at that price, else one of its variants bought at it.
+  /// The selling price plays no part: a restock at a new selling price alone
+  /// updates the product's selling price. Null when a new variant is needed.
+  Product? productForPrice(Product product, double purchasePrice) {
     bool matches(Product p) =>
-        same(p.defaultPurchasePrice, purchasePrice) &&
-        same(p.defaultSellingPrice, sellingPrice);
+        (p.defaultPurchasePrice - purchasePrice).abs() < 0.005;
     if (matches(product)) return product;
     return _products.firstWhereOrNull(
         (p) => p.rootId == product.rootId && p.isActive && matches(p));
   }
 
-  /// The name offered for a new variant of [product] at these prices.
-  String variantName(
-      Product product, double purchasePrice, double sellingPrice) {
+  /// The name offered for a new variant of [product] bought at
+  /// [purchasePrice].
+  String variantName(Product product, double purchasePrice) {
     final root =
         _products.firstWhereOrNull((p) => p.id == product.rootId) ?? product;
-    return '${root.name} (buy ${formatCurrency(purchasePrice)}, '
-        'sell ${formatCurrency(sellingPrice)})';
+    return '${root.name} (buy ${formatCurrency(purchasePrice)})';
   }
 
-  /// Restocks [productId]. Stock at other prices than the product's goes to
-  /// the variant with those prices (see [productForPrices]), or to a new
-  /// variant named [newProductName] (else [variantName]) taking the
+  /// Restocks [productId]. Stock at another purchase price than the
+  /// product's goes to the variant bought at it (see [productForPrice]), or
+  /// to a new variant named [newProductName] (else [variantName]) taking the
   /// product's description and threshold, so each product keeps one
-  /// purchase and selling price.
+  /// purchase price. The product the stock goes to takes [sellingPrice].
   ///
   /// The cost is paid first from the supplier advance [advanceReceivableId]:
   /// [advanceAmount] of it, or when null the most it can cover, recorded as
@@ -183,14 +180,14 @@ class ProductProvider extends ChangeNotifier {
   }) async {
     try {
       final selected = _products.firstWhere((p) => p.id == productId);
-      final existing = productForPrices(selected, purchasePrice, sellingPrice);
+      final existing = productForPrice(selected, purchasePrice);
       final dbRaw = await _db.database;
       await dbRaw.transaction((txn) async {
         var product = existing;
         if (product == null) {
           final name = newProductName?.trim().isNotEmpty == true
               ? newProductName!.trim()
-              : variantName(selected, purchasePrice, sellingPrice);
+              : variantName(selected, purchasePrice);
           final variant = Product(
             name: name,
             description: selected.description,
