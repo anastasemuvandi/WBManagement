@@ -1,5 +1,6 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../../../core/database/database_helper.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
@@ -7,7 +8,9 @@ import '../../widgets/section_header.dart';
 import '../../widgets/stat_card.dart';
 import 'forecasting_screen.dart';
 
-enum _Period { daily, weekly, monthly }
+final _shortMonth = DateFormat('MMM');
+
+enum _Period { daily, weekly, monthly, yearly, custom }
 
 class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key});
@@ -18,6 +21,8 @@ class ReportsScreen extends StatefulWidget {
 
 class _ReportsScreenState extends State<ReportsScreen> {
   _Period _period = _Period.monthly;
+  // Chosen days for [_Period.custom], both ends included.
+  DateTimeRange? _customRange;
   bool _loading = false;
   List<Map<String, dynamic>> _monthlyData = [];
   List<Map<String, dynamic>> _topProducts = [];
@@ -49,7 +54,53 @@ class _ReportsScreenState extends State<ReportsScreen> {
           start: DateTime(now.year, now.month, 1),
           end: DateTime(now.year, now.month + 1, 1),
         );
+      case _Period.yearly:
+        return DateTimeRange(
+          start: DateTime(now.year, 1, 1),
+          end: DateTime(now.year + 1, 1, 1),
+        );
+      case _Period.custom:
+        final c = _customRange!;
+        final start = DateTime(c.start.year, c.start.month, c.start.day);
+        final last = DateTime(c.end.year, c.end.month, c.end.day);
+        return DateTimeRange(
+            start: start, end: DateTime(last.year, last.month, last.day + 1));
     }
+  }
+
+  void _select(_Period p) {
+    setState(() => _period = p);
+    _load();
+  }
+
+  Future<void> _pickCustomRange() async {
+    final now = DateTime.now();
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(now.year, now.month, now.day),
+      initialDateRange: _customRange ??
+          DateTimeRange(
+            start: DateTime(now.year, now.month, 1),
+            end: DateTime(now.year, now.month, now.day),
+          ),
+      helpText: 'Report period',
+      saveText: 'Apply',
+    );
+    if (picked == null || !mounted) return;
+    _customRange = picked;
+    _select(_Period.custom);
+  }
+
+  String get _customLabel {
+    final c = _customRange;
+    if (_period != _Period.custom || c == null) return 'Custom';
+    if (c.start.year == c.end.year &&
+        c.start.month == c.end.month &&
+        c.start.day == c.end.day) {
+      return formatDate(c.start);
+    }
+    return '${formatDate(c.start)} – ${formatDate(c.end)}';
   }
 
   Future<void> _load() async {
@@ -107,38 +158,47 @@ class _ReportsScreenState extends State<ReportsScreen> {
           preferredSize: const Size.fromHeight(48),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Row(
-              children: [
-                _PeriodChip(
-                  label: 'Today',
-                  value: _Period.daily,
-                  current: _period,
-                  onTap: (v) {
-                    setState(() => _period = v);
-                    _load();
-                  },
-                ),
-                const SizedBox(width: 8),
-                _PeriodChip(
-                  label: 'This Week',
-                  value: _Period.weekly,
-                  current: _period,
-                  onTap: (v) {
-                    setState(() => _period = v);
-                    _load();
-                  },
-                ),
-                const SizedBox(width: 8),
-                _PeriodChip(
-                  label: 'This Month',
-                  value: _Period.monthly,
-                  current: _period,
-                  onTap: (v) {
-                    setState(() => _period = v);
-                    _load();
-                  },
-                ),
-              ],
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _PeriodChip(
+                    label: 'Today',
+                    value: _Period.daily,
+                    current: _period,
+                    onTap: _select,
+                  ),
+                  const SizedBox(width: 8),
+                  _PeriodChip(
+                    label: 'This Week',
+                    value: _Period.weekly,
+                    current: _period,
+                    onTap: _select,
+                  ),
+                  const SizedBox(width: 8),
+                  _PeriodChip(
+                    label: 'This Month',
+                    value: _Period.monthly,
+                    current: _period,
+                    onTap: _select,
+                  ),
+                  const SizedBox(width: 8),
+                  _PeriodChip(
+                    label: 'This Year',
+                    value: _Period.yearly,
+                    current: _period,
+                    onTap: _select,
+                  ),
+                  const SizedBox(width: 8),
+                  _PeriodChip(
+                    label: _customLabel,
+                    icon: Icons.date_range,
+                    value: _Period.custom,
+                    current: _period,
+                    onTap: (_) => _pickCustomRange(),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -416,16 +476,18 @@ class _ReportsScreenState extends State<ReportsScreen> {
             sideTitles: SideTitles(
               showTitles: true,
               reservedSize: 24,
+              interval: 1,
               getTitlesWidget: (val, meta) {
                 final idx = val.toInt();
-                if (idx < 0 || idx >= data.length) {
+                if (idx != val || idx < 0 || idx >= data.length) {
                   return const SizedBox.shrink();
                 }
                 final month = data[idx]['month'] as String;
+                final parsed = DateTime.tryParse('$month-01');
                 return Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
-                    month.substring(5),
+                    parsed == null ? month : _shortMonth.format(parsed),
                     style: const TextStyle(fontSize: 9),
                   ),
                 );
@@ -503,12 +565,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
 class _PeriodChip extends StatelessWidget {
   final String label;
+  final IconData? icon;
   final _Period value;
   final _Period current;
   final ValueChanged<_Period> onTap;
 
   const _PeriodChip({
     required this.label,
+    this.icon,
     required this.value,
     required this.current,
     required this.onTap,
@@ -529,13 +593,24 @@ class _PeriodChip extends StatelessWidget {
             color: selected ? Colors.white : Colors.white54,
           ),
         ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: selected ? AppTheme.primaryColor : Colors.white,
-            fontSize: 12,
-            fontWeight: FontWeight.w500,
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(icon,
+                  size: 14,
+                  color: selected ? AppTheme.primaryColor : Colors.white),
+              const SizedBox(width: 4),
+            ],
+            Text(
+              label,
+              style: TextStyle(
+                color: selected ? AppTheme.primaryColor : Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
         ),
       ),
     );
