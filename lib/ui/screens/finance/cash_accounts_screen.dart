@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../../core/models/cash_account.dart';
 import '../../../core/providers/cash_account_provider.dart';
@@ -144,8 +143,7 @@ class CashAccountsScreen extends StatelessWidget {
                   keyboardType: const TextInputType.numberWithOptions(
                       decimal: true),
                   inputFormatters: [
-                    FilteringTextInputFormatter.allow(
-                        RegExp(r'^\d+\.?\d{0,2}'))
+                    ThousandsSeparatorInputFormatter()
                   ],
                   decoration: const InputDecoration(
                     labelText: 'Current Balance',
@@ -179,7 +177,7 @@ class CashAccountsScreen extends StatelessWidget {
       description: descCtrl.text.trim().isEmpty
           ? null
           : descCtrl.text.trim(),
-      balance: double.tryParse(balanceCtrl.text) ?? 0,
+      balance: parseAmount(balanceCtrl.text) ?? 0,
       createdAt: DateTime.now(),
     );
     await context.read<CashAccountProvider>().addAccount(account);

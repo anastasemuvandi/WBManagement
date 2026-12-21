@@ -37,12 +37,12 @@ class _RestockScreenState extends State<RestockScreen> {
 
   double get _total {
     final qty = int.tryParse(_qtyCtrl.text) ?? 0;
-    final price = double.tryParse(_priceCtrl.text) ?? 0;
+    final price = parseAmount(_priceCtrl.text) ?? 0;
     return qty * price;
   }
 
-  double? get _buy => double.tryParse(_priceCtrl.text);
-  double? get _sell => double.tryParse(_sellPriceCtrl.text);
+  double? get _buy => parseAmount(_priceCtrl.text);
+  double? get _sell => parseAmount(_sellPriceCtrl.text);
 
   /// Where the stock goes: the selected product, a variant of it bought at
   /// this purchase price, or, when null, a new product. Also null until a
@@ -63,8 +63,8 @@ class _RestockScreenState extends State<RestockScreen> {
     _selectedProduct = p;
     _newNameEdited = false;
     if (p != null) {
-      _priceCtrl.text = p.defaultPurchasePrice.toStringAsFixed(0);
-      _sellPriceCtrl.text = p.defaultSellingPrice.toStringAsFixed(0);
+      _priceCtrl.text = formatAmountInput(p.defaultPurchasePrice);
+      _sellPriceCtrl.text = formatAmountInput(p.defaultSellingPrice);
     }
   }
 
@@ -117,8 +117,8 @@ class _RestockScreenState extends State<RestockScreen> {
     final ok = await provider.restock(
       productId: _selectedProduct!.id!,
       quantity: int.parse(_qtyCtrl.text),
-      purchasePrice: double.parse(_priceCtrl.text),
-      sellingPrice: double.parse(_sellPriceCtrl.text),
+      purchasePrice: parseAmount(_priceCtrl.text)!,
+      sellingPrice: parseAmount(_sellPriceCtrl.text)!,
       advanceReceivableId: advance?.id,
       advanceAmount: _payment.typedAdvance,
       momoAmount: _payment.momo,
@@ -272,8 +272,7 @@ class _RestockScreenState extends State<RestockScreen> {
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
                     inputFormatters: [
-                      FilteringTextInputFormatter.allow(
-                          RegExp(r'^\d+\.?\d{0,2}'))
+                      ThousandsSeparatorInputFormatter()
                     ],
                     decoration: const InputDecoration(
                       labelText: 'Purchase Price *',
@@ -291,8 +290,7 @@ class _RestockScreenState extends State<RestockScreen> {
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
                     inputFormatters: [
-                      FilteringTextInputFormatter.allow(
-                          RegExp(r'^\d+\.?\d{0,2}'))
+                      ThousandsSeparatorInputFormatter()
                     ],
                     decoration: const InputDecoration(
                       labelText: 'Selling Price *',

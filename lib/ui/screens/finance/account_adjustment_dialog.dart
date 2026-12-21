@@ -58,7 +58,7 @@ class _AccountAdjustmentDialogState extends State<_AccountAdjustmentDialog> {
     super.dispose();
   }
 
-  double get _amount => double.tryParse(_amtCtrl.text) ?? 0;
+  double get _amount => parseAmount(_amtCtrl.text) ?? 0;
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
@@ -105,7 +105,7 @@ class _AccountAdjustmentDialogState extends State<_AccountAdjustmentDialog> {
                 controller: _amtCtrl,
                 label: widget.topUp ? 'Amount to add *' : 'Amount to take out *',
                 validator: (v) {
-                  final amount = double.tryParse(v ?? '') ?? 0;
+                  final amount = parseAmount(v ?? '') ?? 0;
                   if (amount <= 0) return 'Enter an amount greater than 0';
                   if (!widget.topUp &&
                       amount > widget.account.balance + 0.005) {

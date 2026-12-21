@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../../core/database/database_helper.dart' show failureText;
 import '../../../core/models/asset.dart';
@@ -162,12 +161,12 @@ class AssetDetailScreen extends StatelessWidget {
   Future<void> _markSold(
       BuildContext context, Asset asset, AssetProvider provider) async {
     final amtCtrl = TextEditingController(
-        text: asset.value.toStringAsFixed(0));
+        text: formatAmountInput(asset.value));
     final momoCtrl = TextEditingController();
     final bankCtrl = TextEditingController();
     final accountIds = <String, int>{};
     var intoAccounts = true;
-    double amount() => double.tryParse(amtCtrl.text) ?? 0;
+    double amount() => parseAmount(amtCtrl.text) ?? 0;
     double cash() =>
         intoAccounts ? PaymentSplit.cashOf(amount(), momoCtrl, bankCtrl) : 0;
 
@@ -185,8 +184,7 @@ class AssetDetailScreen extends StatelessWidget {
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   inputFormatters: [
-                    FilteringTextInputFormatter.allow(
-                        RegExp(r'^\d+\.?\d{0,2}'))
+                    ThousandsSeparatorInputFormatter()
                   ],
                   decoration: const InputDecoration(
                     labelText: 'Sale Amount',

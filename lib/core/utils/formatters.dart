@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../constants.dart';
 
@@ -17,6 +18,51 @@ String formatCurrencyCompact(double amount) {
     return '${(amount / 1000).toStringAsFixed(0)}K $kCurrencySymbol';
   }
   return formatCurrency(amount);
+}
+
+final _amountInputFmt = NumberFormat('#,##0.##', 'en_US');
+
+/// An amount as it should appear inside an input field: "1,500,000".
+String formatAmountInput(double amount) => _amountInputFmt.format(amount);
+
+/// Reads an amount typed with or without thousands separators.
+double? parseAmount(String? text) =>
+    text == null ? null : double.tryParse(text.replaceAll(',', '').trim());
+
+/// Groups the digits of an amount with commas as the user types, keeping
+/// up to [decimals] digits after the decimal point.
+class ThousandsSeparatorInputFormatter extends TextInputFormatter {
+  final int decimals;
+  ThousandsSeparatorInputFormatter({this.decimals = 2});
+
+  static final _group = NumberFormat('#,##0', 'en_US');
+
+  @override
+  TextEditingValue formatEditUpdate(
+      TextEditingValue oldValue, TextEditingValue newValue) {
+    final raw = newValue.text.replaceAll(',', '');
+    if (raw.isEmpty) return newValue.copyWith(text: '');
+    final valid = RegExp(decimals > 0 ? '^\\d*\\.?\\d{0,$decimals}\$' : r'^\d*$');
+    if (!valid.hasMatch(raw)) return oldValue;
+
+    final dot = raw.indexOf('.');
+    final intPart = dot < 0 ? raw : raw.substring(0, dot);
+    final rest = dot < 0 ? '' : raw.substring(dot);
+    final grouped =
+        intPart.isEmpty ? (rest.isEmpty ? '' : '0') : _group.format(int.parse(intPart));
+    final text = grouped + rest;
+
+    // Keep the cursor after the same number of digits/dots as before.
+    final cursor = newValue.selection.end.clamp(0, newValue.text.length);
+    final kept = newValue.text.substring(0, cursor).replaceAll(',', '').length;
+    var pos = 0, seen = 0;
+    while (pos < text.length && seen < kept) {
+      if (text[pos] != ',') seen++;
+      pos++;
+    }
+    return TextEditingValue(
+        text: text, selection: TextSelection.collapsed(offset: pos));
+  }
 }
 
 String formatDate(DateTime date) => _dateFmt.format(date);

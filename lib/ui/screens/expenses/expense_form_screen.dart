@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../../core/database/database_helper.dart' show failureText;
 import '../../../core/models/expense.dart';
@@ -42,16 +41,16 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     _type = e?.type ?? 'operating';
     _date = e?.date ?? DateTime.now();
     _amountCtrl.text =
-        e != null ? e.amount.toStringAsFixed(0) : '';
+        e != null ? formatAmountInput(e.amount) : '';
     _noteCtrl.text = e?.note ?? '';
     if (e != null) {
       _fromAccounts = e.paidFromAccounts;
-      if (e.momoAmount > 0) _momoCtrl.text = e.momoAmount.toStringAsFixed(0);
-      if (e.bankAmount > 0) _bankCtrl.text = e.bankAmount.toStringAsFixed(0);
+      if (e.momoAmount > 0) _momoCtrl.text = formatAmountInput(e.momoAmount);
+      if (e.bankAmount > 0) _bankCtrl.text = formatAmountInput(e.bankAmount);
     }
   }
 
-  double get _amount => double.tryParse(_amountCtrl.text) ?? 0;
+  double get _amount => parseAmount(_amountCtrl.text) ?? 0;
   double get _cash =>
       _fromAccounts ? PaymentSplit.cashOf(_amount, _momoCtrl, _bankCtrl) : 0;
 
@@ -80,7 +79,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
       date: _date,
       category: _category,
       type: _type,
-      amount: double.parse(_amountCtrl.text),
+      amount: parseAmount(_amountCtrl.text)!,
       note: _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
       cashAmount: _cash,
       momoAmount: _fromAccounts ? PaymentSplit.amount(_momoCtrl) : 0,
@@ -175,8 +174,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
               inputFormatters: [
-                FilteringTextInputFormatter.allow(
-                    RegExp(r'^\d+\.?\d{0,2}'))
+                ThousandsSeparatorInputFormatter()
               ],
               decoration: const InputDecoration(
                 labelText: 'Amount *',
@@ -185,7 +183,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
               ),
               validator: (v) {
                 if (v == null || v.isEmpty) return 'Required';
-                if ((double.tryParse(v) ?? 0) <= 0) {
+                if ((parseAmount(v) ?? 0) <= 0) {
                   return 'Must be greater than 0';
                 }
                 return null;

@@ -166,7 +166,7 @@ class ReceivablesScreen extends StatelessWidget {
                   AmountField(
                     controller: amtCtrl,
                     label: 'Amount *',
-                    validator: (v) => (double.tryParse(v ?? '') ?? 0) <= 0
+                    validator: (v) => (parseAmount(v ?? '') ?? 0) <= 0
                         ? 'Enter an amount greater than 0'
                         : null,
                     onChanged: (_) => setDialogState(() {}),

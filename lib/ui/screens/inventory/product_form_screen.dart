@@ -40,9 +40,9 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     _nameCtrl = TextEditingController(text: p?.name ?? '');
     _descCtrl = TextEditingController(text: p?.description ?? '');
     _buyPriceCtrl = TextEditingController(
-        text: p != null ? p.defaultPurchasePrice.toStringAsFixed(0) : '');
+        text: p != null ? formatAmountInput(p.defaultPurchasePrice) : '');
     _sellPriceCtrl = TextEditingController(
-        text: p != null ? p.defaultSellingPrice.toStringAsFixed(0) : '');
+        text: p != null ? formatAmountInput(p.defaultSellingPrice) : '');
     _thresholdCtrl = TextEditingController(
         text: (p?.lowStockThreshold ?? kDefaultLowStockThreshold).toString());
     _initialStockCtrl = TextEditingController(
@@ -64,7 +64,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   /// What a new product's initial stock cost.
   double get _initialCost =>
       (int.tryParse(_initialStockCtrl.text) ?? 0) *
-      (double.tryParse(_buyPriceCtrl.text) ?? 0);
+      (parseAmount(_buyPriceCtrl.text) ?? 0);
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
@@ -87,9 +87,9 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
           ? null
           : _descCtrl.text.trim(),
       defaultPurchasePrice:
-          double.tryParse(_buyPriceCtrl.text) ?? 0,
+          parseAmount(_buyPriceCtrl.text) ?? 0,
       defaultSellingPrice:
-          double.tryParse(_sellPriceCtrl.text) ?? 0,
+          parseAmount(_sellPriceCtrl.text) ?? 0,
       quantityInPieces: p?.quantityInPieces ??
           (int.tryParse(_initialStockCtrl.text) ?? 0),
       lowStockThreshold:
@@ -175,8 +175,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                     keyboardType: const TextInputType.numberWithOptions(
                         decimal: true),
                     inputFormatters: [
-                      FilteringTextInputFormatter.allow(
-                          RegExp(r'^\d+\.?\d{0,2}'))
+                      ThousandsSeparatorInputFormatter()
                     ],
                     decoration: InputDecoration(
                       labelText: 'Purchase Price *',
@@ -197,8 +196,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                     keyboardType: const TextInputType.numberWithOptions(
                         decimal: true),
                     inputFormatters: [
-                      FilteringTextInputFormatter.allow(
-                          RegExp(r'^\d+\.?\d{0,2}'))
+                      ThousandsSeparatorInputFormatter()
                     ],
                     decoration: InputDecoration(
                       labelText: 'Selling Price *',

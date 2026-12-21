@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../core/providers/cash_account_provider.dart';
 import '../../core/utils/formatters.dart';
@@ -117,7 +116,7 @@ class _RepaymentDialogState extends State<_RepaymentDialog> {
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
               inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}'))
+                ThousandsSeparatorInputFormatter()
               ],
               decoration: InputDecoration(
                 labelText: 'Amount Repaid *',

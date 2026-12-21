@@ -44,9 +44,9 @@ class _AssetFormScreenState extends State<AssetFormScreen> {
     final a = widget.asset;
     _nameCtrl = TextEditingController(text: a?.name ?? '');
     _costCtrl = TextEditingController(
-        text: a != null ? a.purchaseCost.toStringAsFixed(0) : '');
+        text: a != null ? formatAmountInput(a.purchaseCost) : '');
     _valueCtrl = TextEditingController(
-        text: a != null ? a.currentValue.toStringAsFixed(0) : '');
+        text: a != null ? formatAmountInput(a.currentValue) : '');
     _depRateCtrl = TextEditingController(
         text: a?.depreciationRate?.toStringAsFixed(1) ?? '');
     _noteCtrl = TextEditingController(text: a?.note ?? '');
@@ -54,12 +54,12 @@ class _AssetFormScreenState extends State<AssetFormScreen> {
     _purchaseDate = a?.purchaseDate ?? DateTime.now();
     if (a != null) {
       _fromAccounts = a.paidFromAccounts;
-      if (a.momoAmount > 0) _momoCtrl.text = a.momoAmount.toStringAsFixed(0);
-      if (a.bankAmount > 0) _bankCtrl.text = a.bankAmount.toStringAsFixed(0);
+      if (a.momoAmount > 0) _momoCtrl.text = formatAmountInput(a.momoAmount);
+      if (a.bankAmount > 0) _bankCtrl.text = formatAmountInput(a.bankAmount);
     }
   }
 
-  double get _cost => double.tryParse(_costCtrl.text) ?? 0;
+  double get _cost => parseAmount(_costCtrl.text) ?? 0;
   double get _cash =>
       _fromAccounts ? PaymentSplit.cashOf(_cost, _momoCtrl, _bankCtrl) : 0;
   double? get _rate => double.tryParse(_depRateCtrl.text);
@@ -91,8 +91,8 @@ class _AssetFormScreenState extends State<AssetFormScreen> {
       name: _nameCtrl.text.trim(),
       category: _category,
       purchaseDate: _purchaseDate,
-      purchaseCost: double.tryParse(_costCtrl.text) ?? 0,
-      currentValue: double.tryParse(_valueCtrl.text) ?? 0,
+      purchaseCost: parseAmount(_costCtrl.text) ?? 0,
+      currentValue: parseAmount(_valueCtrl.text) ?? 0,
       depreciationRate: _depRateCtrl.text.isEmpty
           ? null
           : double.tryParse(_depRateCtrl.text),
@@ -190,8 +190,7 @@ class _AssetFormScreenState extends State<AssetFormScreen> {
                     keyboardType: const TextInputType.numberWithOptions(
                         decimal: true),
                     inputFormatters: [
-                      FilteringTextInputFormatter.allow(
-                          RegExp(r'^\d+\.?\d{0,2}'))
+                      ThousandsSeparatorInputFormatter()
                     ],
                     decoration: const InputDecoration(
                       labelText: 'Purchase Cost *',
@@ -214,8 +213,7 @@ class _AssetFormScreenState extends State<AssetFormScreen> {
                     keyboardType: const TextInputType.numberWithOptions(
                         decimal: true),
                     inputFormatters: [
-                      FilteringTextInputFormatter.allow(
-                          RegExp(r'^\d+\.?\d{0,2}'))
+                      ThousandsSeparatorInputFormatter()
                     ],
                     decoration: const InputDecoration(
                       labelText: 'Current Value *',

@@ -28,7 +28,7 @@ class StockPayment {
   }
 
   static double _amount(TextEditingController c) =>
-      double.tryParse(c.text) ?? 0;
+      parseAmount(c.text) ?? 0;
 
   double get momo => fromAccounts ? _amount(momoCtrl) : 0;
   double get bank => fromAccounts ? _amount(bankCtrl) : 0;

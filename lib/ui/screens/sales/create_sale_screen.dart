@@ -80,7 +80,7 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
   double get _total => _items.fold(0, (s, i) => s + i.lineTotal);
 
   static double _amount(TextEditingController c) =>
-      double.tryParse(c.text) ?? 0;
+      parseAmount(c.text) ?? 0;
   double get _debt => _amount(_debtCtrl);
   double get _momo => _amount(_momoCtrl);
   double get _bank => _amount(_bankCtrl);
@@ -388,7 +388,7 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
   /// Debt first, then what was paid by MoMo and bank; cash is the rest.
   Widget _buildPayment(List<CashAccount> accounts) {
     String? notMoreThanTotal(String? v) {
-      final amount = double.tryParse(v ?? '') ?? 0;
+      final amount = parseAmount(v ?? '') ?? 0;
       return amount > _total ? 'More than the total' : null;
     }
 
@@ -688,7 +688,7 @@ class _LineItemRowState extends State<_LineItemRow> {
   void initState() {
     super.initState();
     _priceCtrl = TextEditingController(
-        text: widget.item.unitPrice.toStringAsFixed(0));
+        text: formatAmountInput(widget.item.unitPrice));
     _qtyCtrl =
         TextEditingController(text: widget.item.quantity.toString());
   }
@@ -785,15 +785,14 @@ class _LineItemRowState extends State<_LineItemRow> {
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
                     inputFormatters: [
-                      FilteringTextInputFormatter.allow(
-                          RegExp(r'^\d+\.?\d{0,2}')),
+                      ThousandsSeparatorInputFormatter(),
                     ],
                     decoration: const InputDecoration(
                       labelText: 'Unit Price (RWF)',
                       isDense: true,
                     ),
                     onChanged: (v) {
-                      final p = double.tryParse(v) ?? 0;
+                      final p = parseAmount(v) ?? 0;
                       widget.onPriceChanged(p);
                     },
                   ),

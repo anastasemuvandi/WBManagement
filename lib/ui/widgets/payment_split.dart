@@ -42,7 +42,7 @@ class PaymentSplit extends StatelessWidget {
   });
 
   static double amount(TextEditingController c) =>
-      double.tryParse(c.text) ?? 0;
+      parseAmount(c.text) ?? 0;
 
   /// The cash part: whatever of [total] MoMo and bank do not cover. Negative
   /// when they cover more than [total].

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import '../../core/utils/formatters.dart';
 import '../../core/constants.dart';
 
 class AmountField extends StatelessWidget {
@@ -32,7 +32,7 @@ class AmountField extends StatelessWidget {
       focusNode: focusNode,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       inputFormatters: [
-        FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}')),
+        ThousandsSeparatorInputFormatter(),
       ],
       decoration: InputDecoration(
         labelText: label,
@@ -44,7 +44,7 @@ class AmountField extends StatelessWidget {
           (required
           ? (v) {
               if (v == null || v.isEmpty) return 'Required';
-              if (double.tryParse(v) == null) return 'Invalid number';
+              if (parseAmount(v) == null) return 'Invalid number';
               return null;
             }
           : null),
