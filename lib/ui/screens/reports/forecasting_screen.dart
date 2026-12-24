@@ -49,12 +49,14 @@ class _ForecastingScreenState extends State<ForecastingScreen> {
       final assetVal = await _db.getTotalAssetValue();
       final receivables = await _db.getTotalReceivablesBalance();
       final payables = await _db.getTotalPayablesBalance();
+      // Cash, MoMo and bank, as in Finance → Accounts.
+      final accounts = await _db.getTotalCashBalance();
       final projectedProfit = result.projectedProfit
           .fold<double>(0, (a, b) => a + b);
 
       final bv = ForecastingEngine.computeBusinessValue(
         stockValue: stockVal,
-        cashPosition: 0, // cash position not separately tracked
+        cashPosition: accounts,
         receivablesBalance: receivables,
         assetValue: assetVal,
         payablesBalance: payables,
@@ -494,8 +496,8 @@ class _MethodCard extends StatelessWidget {
             Text(
               'Based on ${result.dataMonths} months of historical data. '
               'Revenue and expenses are projected separately. '
-              'COGS uses average purchase prices per product. '
-              'Cash position not included in business value (not separately tracked).',
+              'COGS uses the purchase price of the stock batch each sale '
+              'came from.',
               style: TextStyle(
                   fontSize: 11, color: Colors.grey.shade500),
             ),
@@ -543,7 +545,7 @@ class _BusinessValueCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'Formula: Stock Value + Receivables + Assets − Payables + Projected Profit',
+              'Formula: Stock Value + Account Balances + Receivables + Assets − Payables + Projected Profit',
               style: TextStyle(
                   fontSize: 11, color: Colors.grey.shade600),
             ),

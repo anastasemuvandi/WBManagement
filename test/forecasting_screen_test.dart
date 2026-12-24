@@ -1,0 +1,53 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'package:timberb_management/core/database/database_helper.dart';
+import 'package:timberb_management/core/models/cash_account.dart';
+import 'package:timberb_management/core/utils/formatters.dart';
+import 'package:timberb_management/ui/screens/reports/forecasting_screen.dart';
+
+void main() {
+  late Directory dir;
+
+  setUpAll(() async {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    dir = await Directory.systemTemp.createTemp('wb_forecasting_screen_test');
+    await databaseFactory.setDatabasesPath(dir.path);
+  });
+
+  tearDownAll(() async {
+    await DatabaseHelper().close();
+    await dir.delete(recursive: true);
+  });
+
+  testWidgets('business value counts the money in the accounts',
+      (tester) async {
+    tester.view.physicalSize = const Size(1600, 4000);
+    addTearDown(tester.view.reset);
+    await tester.runAsync(() async {
+      await DatabaseHelper().clearAllData();
+      for (final (type, balance) in [('cash', 100000.0), ('bank', 50000.0)]) {
+        await DatabaseHelper().insertCashAccount(CashAccount(
+            name: '$type account',
+            type: type,
+            balance: balance,
+            createdAt: DateTime(2026)));
+      }
+    });
+
+    await tester.pumpWidget(const MaterialApp(home: ForecastingScreen()));
+    for (var i = 0; i < 20; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump();
+    }
+
+    // Nothing else is owned, owed or projected, so the value is the accounts.
+    expect(find.text('ESTIMATED BUSINESS VALUE'), findsOneWidget);
+    expect(find.text(formatCurrency(150000)), findsOneWidget);
+  });
+}
