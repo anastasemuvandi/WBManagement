@@ -5,11 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import 'package:wb_management/core/database/database_helper.dart';
-import 'package:wb_management/core/models/cash_account.dart';
-import 'package:wb_management/core/providers/cash_account_provider.dart';
-import 'package:wb_management/core/providers/receivable_provider.dart';
-import 'package:wb_management/ui/screens/finance/receivables_screen.dart';
+import 'package:timberb_management/core/database/database_helper.dart';
+import 'package:timberb_management/core/models/cash_account.dart';
+import 'package:timberb_management/core/providers/cash_account_provider.dart';
+import 'package:timberb_management/core/providers/receivable_provider.dart';
+import 'package:timberb_management/ui/screens/finance/receivables_screen.dart';
 
 /// Drives the Add Receivable dialog the way a user does.
 void main() {

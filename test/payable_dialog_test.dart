@@ -5,11 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import 'package:wb_management/core/database/database_helper.dart';
-import 'package:wb_management/core/providers/cash_account_provider.dart';
-import 'package:wb_management/core/providers/dashboard_provider.dart';
-import 'package:wb_management/core/providers/payable_provider.dart';
-import 'package:wb_management/ui/screens/finance/payables_screen.dart';
+import 'package:timberb_management/core/database/database_helper.dart';
+import 'package:timberb_management/core/providers/cash_account_provider.dart';
+import 'package:timberb_management/core/providers/dashboard_provider.dart';
+import 'package:timberb_management/core/providers/payable_provider.dart';
+import 'package:timberb_management/ui/screens/finance/payables_screen.dart';
 
 /// Drives the Add Payable dialog the way a user does, so a dialog that
 /// refuses input without saying why shows up here.

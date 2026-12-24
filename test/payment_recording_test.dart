@@ -2,12 +2,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' show join;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import 'package:wb_management/core/constants.dart';
-import 'package:wb_management/core/database/database_helper.dart';
-import 'package:wb_management/core/models/payable.dart';
-import 'package:wb_management/core/models/receivable.dart';
-import 'package:wb_management/core/providers/payable_provider.dart';
-import 'package:wb_management/core/providers/receivable_provider.dart';
+import 'package:timberb_management/core/constants.dart';
+import 'package:timberb_management/core/database/database_helper.dart';
+import 'package:timberb_management/core/models/payable.dart';
+import 'package:timberb_management/core/models/receivable.dart';
+import 'package:timberb_management/core/providers/payable_provider.dart';
+import 'package:timberb_management/core/providers/receivable_provider.dart';
 
 /// Covers recording a payment against a receivable or payable, including the
 /// case the detail screens used to fail on: the record exists in the database

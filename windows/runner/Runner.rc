@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.example" "\0"
-            VALUE "FileDescription", "wb_management" "\0"
+            VALUE "FileDescription", "timberb_management" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "wb_management" "\0"
+            VALUE "InternalName", "timberb_management" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.example. All rights reserved." "\0"
-            VALUE "OriginalFilename", "wb_management.exe" "\0"
-            VALUE "ProductName", "wb_management" "\0"
+            VALUE "OriginalFilename", "timberb_management.exe" "\0"
+            VALUE "ProductName", "timberb_management" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

@@ -3,21 +3,21 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import 'package:wb_management/core/database/database_helper.dart';
-import 'package:wb_management/core/models/cash_account.dart';
-import 'package:wb_management/core/models/asset.dart';
-import 'package:wb_management/core/models/expense.dart';
-import 'package:wb_management/core/models/payable.dart';
-import 'package:wb_management/core/models/product.dart';
-import 'package:wb_management/core/models/sale.dart';
-import 'package:wb_management/core/models/sale_item.dart';
-import 'package:wb_management/core/providers/cash_account_provider.dart';
-import 'package:wb_management/core/providers/asset_provider.dart';
-import 'package:wb_management/core/providers/expense_provider.dart';
-import 'package:wb_management/core/providers/payable_provider.dart';
-import 'package:wb_management/core/providers/product_provider.dart';
-import 'package:wb_management/core/providers/receivable_provider.dart';
-import 'package:wb_management/core/providers/sale_provider.dart';
+import 'package:timberb_management/core/database/database_helper.dart';
+import 'package:timberb_management/core/models/cash_account.dart';
+import 'package:timberb_management/core/models/asset.dart';
+import 'package:timberb_management/core/models/expense.dart';
+import 'package:timberb_management/core/models/payable.dart';
+import 'package:timberb_management/core/models/product.dart';
+import 'package:timberb_management/core/models/sale.dart';
+import 'package:timberb_management/core/models/sale_item.dart';
+import 'package:timberb_management/core/providers/cash_account_provider.dart';
+import 'package:timberb_management/core/providers/asset_provider.dart';
+import 'package:timberb_management/core/providers/expense_provider.dart';
+import 'package:timberb_management/core/providers/payable_provider.dart';
+import 'package:timberb_management/core/providers/product_provider.dart';
+import 'package:timberb_management/core/providers/receivable_provider.dart';
+import 'package:timberb_management/core/providers/sale_provider.dart';
 
 /// Covers how a sale is settled: any part left owed becomes a receivable,
 /// the paid part is split across cash, MoMo and bank and deposited into those

@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:wb_management/core/models/receivable.dart';
-import 'package:wb_management/ui/widgets/stock_payment_section.dart';
+import 'package:timberb_management/core/models/receivable.dart';
+import 'package:timberb_management/ui/widgets/stock_payment_section.dart';
 
 /// Covers how a stock purchase splits between a supplier advance and the
 /// accounts, as the restock and add product screens type it in.

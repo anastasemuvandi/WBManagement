@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
-import 'package:wb_management/core/providers/cash_account_provider.dart';
-import 'package:wb_management/ui/widgets/repayment_dialog.dart';
+import 'package:timberb_management/core/providers/cash_account_provider.dart';
+import 'package:timberb_management/ui/widgets/repayment_dialog.dart';
 
 /// Drives the repayment dialog shared by receivables and payables.
 void main() {

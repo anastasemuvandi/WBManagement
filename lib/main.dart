@@ -30,7 +30,7 @@ void main() {
         ChangeNotifierProvider(create: (_) => DashboardProvider()),
         ChangeNotifierProvider(create: (_) => CashAccountProvider()),
       ],
-      child: const WBManagementApp(),
+      child: const TimberBManagementApp(),
     ),
   );
 }

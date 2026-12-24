@@ -5,14 +5,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import 'package:wb_management/core/database/database_helper.dart';
-import 'package:wb_management/core/models/cash_account.dart';
-import 'package:wb_management/core/models/product.dart';
-import 'package:wb_management/core/providers/cash_account_provider.dart';
-import 'package:wb_management/core/providers/dashboard_provider.dart';
-import 'package:wb_management/core/providers/product_provider.dart';
-import 'package:wb_management/core/providers/receivable_provider.dart';
-import 'package:wb_management/ui/screens/inventory/restock_screen.dart';
+import 'package:timberb_management/core/database/database_helper.dart';
+import 'package:timberb_management/core/models/cash_account.dart';
+import 'package:timberb_management/core/models/product.dart';
+import 'package:timberb_management/core/providers/cash_account_provider.dart';
+import 'package:timberb_management/core/providers/dashboard_provider.dart';
+import 'package:timberb_management/core/providers/product_provider.dart';
+import 'package:timberb_management/core/providers/receivable_provider.dart';
+import 'package:timberb_management/ui/screens/inventory/restock_screen.dart';
 
 /// Drives the Restock screen: the same purchase price adds to the product,
 /// another makes a new one under a name the user can change.

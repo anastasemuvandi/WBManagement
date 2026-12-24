@@ -4,14 +4,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' show join;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import 'package:wb_management/core/constants.dart';
-import 'package:wb_management/core/database/database_helper.dart';
-import 'package:wb_management/core/models/product.dart';
-import 'package:wb_management/core/models/sale.dart';
-import 'package:wb_management/core/models/sale_item.dart';
-import 'package:wb_management/core/models/stock_batch.dart';
-import 'package:wb_management/core/providers/product_provider.dart';
-import 'package:wb_management/core/providers/sale_provider.dart';
+import 'package:timberb_management/core/constants.dart';
+import 'package:timberb_management/core/database/database_helper.dart';
+import 'package:timberb_management/core/models/product.dart';
+import 'package:timberb_management/core/models/sale.dart';
+import 'package:timberb_management/core/models/sale_item.dart';
+import 'package:timberb_management/core/models/stock_batch.dart';
+import 'package:timberb_management/core/providers/product_provider.dart';
+import 'package:timberb_management/core/providers/sale_provider.dart';
 
 /// Covers stock bought at different purchase prices: each price is its own
 /// batch with its own selling price, sales draw from one batch, and costs and

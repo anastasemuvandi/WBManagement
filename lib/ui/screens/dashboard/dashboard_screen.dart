@@ -18,7 +18,7 @@ class DashboardScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('WB Management'),
+        title: const Text('TimberB Management'),
         actions: [
           IconButton(
             icon: const Icon(Icons.settings_outlined),

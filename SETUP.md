@@ -1,4 +1,4 @@
-# WB Management — Setup Guide
+# TimberB Management — Setup Guide
 
 ## Prerequisites
 - Flutter SDK 3.19+ installed and in your PATH
@@ -8,7 +8,7 @@
 
 ```bash
 # 1. From the project root, scaffold the Flutter platform files:
-flutter create . --project-name wb_management --org com.wbmanagement --platforms android,ios
+flutter create . --project-name timberb_management --org com.timberbmanagement --platforms android,ios
 
 # 2. Install all dependencies:
 flutter pub get

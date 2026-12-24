@@ -1,6 +1,6 @@
 const String kCurrencySymbol = 'RWF';
 const String kCurrencyCode = 'RWF';
-const String kAppName = 'WB Management';
+const String kAppName = 'TimberB Management';
 const String kDbName = 'wb_management.db';
 const int kDbVersion = 13;
 
