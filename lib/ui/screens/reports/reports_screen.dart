@@ -1,7 +1,9 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 import '../../../core/database/database_helper.dart';
+import '../../../core/providers/dashboard_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
 import '../../widgets/section_header.dart';
@@ -31,11 +33,29 @@ class _ReportsScreenState extends State<ReportsScreen> {
   double _cashRev = 0, _debtRev = 0;
 
   final _db = DatabaseHelper();
+  // Counts loads, so a slower earlier one never overwrites a later one.
+  int _loadCount = 0;
+  late final DashboardProvider _dashboard;
 
   @override
   void initState() {
     super.initState();
+    // This tab is built when the app starts, so on its own it would only
+    // ever show the data of that moment. Everything that changes the
+    // figures reloads the dashboard, so reload along with it.
+    _dashboard = context.read<DashboardProvider>();
+    _dashboard.addListener(_onDashboardChanged);
     _load();
+  }
+
+  @override
+  void dispose() {
+    _dashboard.removeListener(_onDashboardChanged);
+    super.dispose();
+  }
+
+  void _onDashboardChanged() {
+    if (!_dashboard.loading) _load();
   }
 
   DateTimeRange _range() {
@@ -104,6 +124,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   Future<void> _load() async {
+    final load = ++_loadCount;
     setState(() => _loading = true);
     final r = _range();
     final results = await Future.wait([
@@ -122,7 +143,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final top = results[4] as List<Map<String, dynamic>>;
     final cats = results[5] as List<Map<String, dynamic>>;
 
-    if (mounted) {
+    if (mounted && load == _loadCount) {
       setState(() {
         _revenue = totals['total'] ?? 0;
         _cashRev = totals['cash'] ?? 0;
