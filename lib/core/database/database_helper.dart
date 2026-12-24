@@ -41,6 +41,9 @@ String failureText(String? error, String fallback) =>
         ? error
         : fallback;
 
+/// Someone the business has dealt with, as picked when naming a debtor.
+typedef Party = ({String name, String? phone});
+
 class DatabaseHelper {
   static final DatabaseHelper _instance = DatabaseHelper._internal();
   static Database? _database;
@@ -155,6 +158,7 @@ class DatabaseHelper {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         sale_id INTEGER,
         debtor_name TEXT NOT NULL,
+        debtor_phone TEXT,
         original_amount REAL NOT NULL,
         amount_paid REAL NOT NULL DEFAULT 0,
         balance REAL NOT NULL,
@@ -184,6 +188,7 @@ class DatabaseHelper {
       CREATE TABLE payables (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         creditor_name TEXT NOT NULL,
+        creditor_phone TEXT,
         description TEXT,
         reason TEXT NOT NULL DEFAULT 'other',
         original_amount REAL NOT NULL,
@@ -422,6 +427,20 @@ class DatabaseHelper {
       }
       await db.execute(
           'ALTER TABLE cash_transactions ADD COLUMN asset_id INTEGER');
+    }
+    if (oldVersion < 14) {
+      await db.execute('ALTER TABLE receivables ADD COLUMN debtor_phone TEXT');
+      // Debts from sales take the phone the sale was recorded with.
+      await db.execute('''
+        UPDATE receivables SET debtor_phone = (
+          SELECT NULLIF(TRIM(customer_phone), '') FROM sales
+          WHERE sales.id = receivables.sale_id
+        )
+        WHERE sale_id IS NOT NULL
+      ''');
+    }
+    if (oldVersion < 15) {
+      await db.execute('ALTER TABLE payables ADD COLUMN creditor_phone TEXT');
     }
   }
 
@@ -719,6 +738,39 @@ class DatabaseHelper {
   }
 
   // ─── Receivables ─────────────────────────────────────────────────────────────
+
+  /// Everyone the business has dealt with, by name: debtors, customers and
+  /// creditors, once each however the name was cased, with the latest phone
+  /// known for them. Sorted by name.
+  Future<List<Party>> getKnownParties() async {
+    final db = await database;
+    final rows = await db.rawQuery('''
+      SELECT name, phone FROM (
+        SELECT debtor_name AS name, debtor_phone AS phone, date AS at
+          FROM receivables WHERE debtor_name != 'Unknown'
+        UNION ALL
+        SELECT name, phone, created_at FROM customers
+        UNION ALL
+        SELECT creditor_name, creditor_phone, date_incurred FROM payables
+      )
+      WHERE TRIM(name) != ''
+      ORDER BY at DESC
+    ''');
+    final byName = <String, Party>{};
+    for (final row in rows) {
+      final name = (row['name'] as String).trim();
+      final phone = (row['phone'] as String?)?.trim();
+      final key = name.toLowerCase();
+      final known = byName[key];
+      if (known == null) {
+        byName[key] = (name: name, phone: phone?.isEmpty == true ? null : phone);
+      } else if (known.phone == null && phone?.isNotEmpty == true) {
+        byName[key] = (name: known.name, phone: phone);
+      }
+    }
+    return byName.values.toList()
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  }
 
   Future<int> insertReceivable(Receivable r) async {
     final db = await database;

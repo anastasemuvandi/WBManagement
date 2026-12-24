@@ -2,6 +2,7 @@ class Receivable {
   final int? id;
   final int? saleId;
   final String debtorName;
+  final String? debtorPhone;
   final double originalAmount;
   final double amountPaid;
   final double balance;
@@ -14,6 +15,7 @@ class Receivable {
     this.id,
     this.saleId,
     required this.debtorName,
+    this.debtorPhone,
     required this.originalAmount,
     required this.amountPaid,
     required this.balance,
@@ -50,6 +52,7 @@ class Receivable {
     int? id,
     int? saleId,
     String? debtorName,
+    String? debtorPhone,
     double? originalAmount,
     double? amountPaid,
     double? balance,
@@ -62,6 +65,7 @@ class Receivable {
         id: id ?? this.id,
         saleId: saleId ?? this.saleId,
         debtorName: debtorName ?? this.debtorName,
+        debtorPhone: debtorPhone ?? this.debtorPhone,
         originalAmount: originalAmount ?? this.originalAmount,
         amountPaid: amountPaid ?? this.amountPaid,
         balance: balance ?? this.balance,
@@ -75,6 +79,7 @@ class Receivable {
         id: map['id'] as int?,
         saleId: map['sale_id'] as int?,
         debtorName: map['debtor_name'] as String,
+        debtorPhone: map['debtor_phone'] as String?,
         originalAmount: (map['original_amount'] as num).toDouble(),
         amountPaid: (map['amount_paid'] as num).toDouble(),
         balance: (map['balance'] as num).toDouble(),
@@ -88,6 +93,7 @@ class Receivable {
         if (id != null) 'id': id,
         'sale_id': saleId,
         'debtor_name': debtorName,
+        'debtor_phone': debtorPhone,
         'original_amount': originalAmount,
         'amount_paid': amountPaid,
         'balance': balance,

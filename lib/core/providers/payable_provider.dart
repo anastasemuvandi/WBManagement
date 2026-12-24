@@ -13,6 +13,9 @@ class PayableProvider extends ChangeNotifier {
   bool get loading => _loading;
   String? get error => _error;
 
+  /// Names already used, to pick from when adding a payable.
+  Future<List<Party>> knownParties() => _db.getKnownParties();
+
   List<Payable> get openPayables =>
       _payables.where((p) => !p.isPaid).toList();
 

@@ -195,6 +195,18 @@ class _ReceivableDetailScreenState
                                 color: Colors.grey.shade500,
                                 fontSize: 12),
                           ),
+                          if (receivable.debtorPhone?.isNotEmpty == true) ...[
+                            const Spacer(),
+                            Icon(Icons.phone_outlined,
+                                size: 14, color: Colors.grey.shade500),
+                            const SizedBox(width: 4),
+                            Text(
+                              receivable.debtorPhone!,
+                              style: TextStyle(
+                                  color: Colors.grey.shade600,
+                                  fontSize: 12),
+                            ),
+                          ],
                         ],
                       ),
                     ],

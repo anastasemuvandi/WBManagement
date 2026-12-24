@@ -30,9 +30,11 @@ void main() {
     await dir.delete(recursive: true);
   });
 
-  Future<void> openDialog(WidgetTester tester) async {
+  Future<void> openDialog(WidgetTester tester,
+      {Future<void> Function()? seed}) async {
     await tester.runAsync(() async {
       await DatabaseHelper().clearAllData();
+      await seed?.call();
       for (final type in ['cash', 'bank']) {
         await DatabaseHelper().insertCashAccount(CashAccount(
             name: '$type account',
@@ -52,6 +54,12 @@ void main() {
       child: const MaterialApp(home: Scaffold(body: ReceivablesScreen())),
     ));
     await tester.tap(find.byIcon(Icons.add));
+    // The dialog opens once the known names are read from the database.
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump();
+    }
     await tester.pumpAndSettle();
   }
 
@@ -94,6 +102,62 @@ void main() {
         await tester.runAsync(() => DatabaseHelper().getCashAccounts());
     expect({for (final a in accounts!) a.type: a.balance},
         {'bank': 60000.0, 'cash': 90000.0});
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('picks an existing name and keeps its phone', (tester) async {
+    await openDialog(tester, seed: () async {
+      final db = await DatabaseHelper().database;
+      await db.insert('customers', {
+        'name': 'Mugisha Wood',
+        'phone': '0788123456',
+        'created_at': DateTime(2026).toIso8601String(),
+      });
+    });
+
+    await tester.enterText(field('Person / Company Name *'), 'mugi');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mugisha Wood'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Existing name'), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, '0788123456'), findsOneWidget);
+    await tester.enterText(field('Amount *'), '20000');
+    await tester.ensureVisible(find.byType(Switch));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(find.text('MoMo'), findsNothing); // not paid from an account
+    await tapAdd(tester);
+
+    final saved = receivables.receivables.single;
+    expect(saved.debtorName, 'Mugisha Wood');
+    expect(saved.debtorPhone, '0788123456');
+    final balances =
+        await tester.runAsync(() => DatabaseHelper().getCashAccounts());
+    expect(balances!.map((a) => a.balance), everyElement(100000.0));
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('saves a new name with the phone typed', (tester) async {
+    await openDialog(tester);
+
+    await tester.enterText(field('Person / Company Name *'), 'Uwase Ltd');
+    await tester.pump();
+    expect(find.text('New name'), findsOneWidget);
+    await tester.enterText(field('Phone (optional)'), '0722000111');
+    await tester.enterText(field('Amount *'), '15000');
+    await tester.ensureVisible(find.byType(Switch));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(find.text('MoMo'), findsNothing); // not paid from an account
+    await tapAdd(tester);
+
+    expect(receivables.receivables.single.debtorPhone, '0722000111');
+    final parties =
+        await tester.runAsync(() => DatabaseHelper().getKnownParties());
+    expect(parties!.single, (name: 'Uwase Ltd', phone: '0722000111'));
     await tester.pump(const Duration(seconds: 5));
   });
 }

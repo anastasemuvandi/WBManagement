@@ -204,10 +204,25 @@ class _PayableDetailScreenState extends State<PayableDetailScreen> {
                         ],
                       ),
                       const SizedBox(height: 8),
-                      Text(
-                        'Since ${formatDate(payable.dateIncurred)}',
-                        style: TextStyle(
-                            color: Colors.grey.shade500, fontSize: 12),
+                      Row(
+                        children: [
+                          Text(
+                            'Since ${formatDate(payable.dateIncurred)}',
+                            style: TextStyle(
+                                color: Colors.grey.shade500, fontSize: 12),
+                          ),
+                          if (payable.creditorPhone?.isNotEmpty == true) ...[
+                            const Spacer(),
+                            Icon(Icons.phone_outlined,
+                                size: 14, color: Colors.grey.shade500),
+                            const SizedBox(width: 4),
+                            Text(
+                              payable.creditorPhone!,
+                              style: TextStyle(
+                                  color: Colors.grey.shade600, fontSize: 12),
+                            ),
+                          ],
+                        ],
                       ),
                     ],
                   ),

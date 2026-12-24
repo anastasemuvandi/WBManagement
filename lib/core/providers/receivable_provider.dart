@@ -13,6 +13,9 @@ class ReceivableProvider extends ChangeNotifier {
   bool get loading => _loading;
   String? get error => _error;
 
+  /// Names already used, to pick from when adding a receivable.
+  Future<List<Party>> knownParties() => _db.getKnownParties();
+
   List<Receivable> get openReceivables =>
       _receivables.where((r) => !r.isPaid).toList();
 
@@ -59,6 +62,7 @@ class ReceivableProvider extends ChangeNotifier {
   /// provider afterwards.
   Future<bool> createManual({
     required String debtorName,
+    String? debtorPhone,
     required double amount,
     required String category,
     required DateTime date,
@@ -70,6 +74,7 @@ class ReceivableProvider extends ChangeNotifier {
   }) async {
     final receivable = Receivable(
       debtorName: debtorName,
+      debtorPhone: debtorPhone,
       originalAmount: amount,
       amountPaid: 0,
       balance: amount,

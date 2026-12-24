@@ -109,6 +109,7 @@ class SaleProvider extends ChangeNotifier {
           final receivable = Receivable(
             saleId: saleId,
             debtorName: name.isNotEmpty ? name : 'Unknown',
+            debtorPhone: sale.customerPhone,
             originalAmount: sale.debtAmount,
             amountPaid: 0,
             balance: sale.debtAmount,

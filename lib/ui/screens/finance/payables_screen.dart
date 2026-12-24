@@ -10,6 +10,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
 import '../../widgets/amount_field.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/party_name_field.dart';
 import '../../widgets/payment_split.dart';
 import '../../widgets/status_chip.dart';
 import '../../widgets/confirmation_dialog.dart';
@@ -98,10 +99,17 @@ class PayablesScreen extends StatelessWidget {
   }
 
   Future<void> _showAddDialog(BuildContext context) async {
+    final provider = context.read<PayableProvider>();
+    final parties = await provider.knownParties();
+    if (!context.mounted) return;
+    // What is still owed to each creditor, shown beside their name.
+    final owed = {
+      for (final c in provider.creditors) c.name.toLowerCase(): c.owed
+    };
     final formKey = GlobalKey<FormState>();
     final creditorCtrl = TextEditingController();
     final creditorFocus = FocusNode();
-    final creditors = context.read<PayableProvider>().creditors;
+    final phoneCtrl = TextEditingController();
     final accounts = context.read<CashAccountProvider>().accounts;
     final descCtrl = TextEditingController();
     final amtCtrl = TextEditingController();
@@ -128,57 +136,29 @@ class PayablesScreen extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Type a new name, or pick someone already owed money.
-                    Autocomplete<({String name, double owed})>(
-                      textEditingController: creditorCtrl,
+                    // Type a new name, or pick someone already known.
+                    PartyNameField(
+                      parties: parties,
+                      controller: creditorCtrl,
                       focusNode: creditorFocus,
-                      displayStringForOption: (c) => c.name,
-                      optionsBuilder: (value) {
-                        final q = value.text.trim().toLowerCase();
-                        return q.isEmpty
-                            ? creditors
-                            : creditors.where(
-                                (c) => c.name.toLowerCase().contains(q));
+                      label: 'Creditor Name *',
+                      missingText: 'Enter who is owed',
+                      icon: Icons.store_outlined,
+                      subtitle: (p) {
+                        final o = owed[p.name.toLowerCase()] ?? 0;
+                        final parts = [
+                          if (p.phone != null) p.phone!,
+                          if (o > 0) 'Owed ${formatCurrency(o)}',
+                        ];
+                        return parts.isEmpty ? null : parts.join(' · ');
                       },
-                      optionsViewBuilder: (ctx, onSelected, options) => Align(
-                        alignment: Alignment.topLeft,
-                        child: Material(
-                          elevation: 4,
-                          borderRadius: BorderRadius.circular(8),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxHeight: 220),
-                            child: ListView(
-                              padding: EdgeInsets.zero,
-                              shrinkWrap: true,
-                              children: [
-                                for (final c in options)
-                                  ListTile(
-                                    dense: true,
-                                    leading: const Icon(Icons.store_outlined),
-                                    title: Text(c.name),
-                                    subtitle: Text(c.owed > 0
-                                        ? 'Owed ${formatCurrency(c.owed)}'
-                                        : 'Nothing owed'),
-                                    onTap: () => onSelected(c),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      fieldViewBuilder: (ctx, ctrl, focus, onSubmit) =>
-                          TextFormField(
-                        controller: ctrl,
-                        focusNode: focus,
-                        decoration: const InputDecoration(
-                            labelText: 'Creditor Name *'),
-                        textCapitalization: TextCapitalization.words,
-                        autofocus: true,
-                        validator: (v) => v == null || v.trim().isEmpty
-                            ? 'Enter who is owed'
-                            : null,
-                      ),
+                      onSelected: (p) => setDialogState(() {
+                        if (p.phone != null) phoneCtrl.text = p.phone!;
+                      }),
+                      onChanged: () => setDialogState(() {}),
                     ),
+                    const SizedBox(height: 8),
+                    PhoneField(controller: phoneCtrl),
                     const SizedBox(height: 8),
                     DropdownButtonFormField<String>(
                       initialValue: reason,
@@ -271,6 +251,8 @@ class PayablesScreen extends StatelessWidget {
     final amount = value(amtCtrl);
     final payable = Payable(
       creditorName: creditorCtrl.text.trim(),
+      creditorPhone:
+          phoneCtrl.text.trim().isEmpty ? null : phoneCtrl.text.trim(),
       description: descCtrl.text.trim().isEmpty ? null : descCtrl.text.trim(),
       reason: reason,
       originalAmount: amount,

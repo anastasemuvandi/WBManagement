@@ -29,9 +29,11 @@ void main() {
     await dir.delete(recursive: true);
   });
 
-  Future<void> openDialog(WidgetTester tester) async {
+  Future<void> openDialog(WidgetTester tester,
+      {Future<void> Function()? seed}) async {
     await tester.runAsync(() async {
       await DatabaseHelper().clearAllData();
+      await seed?.call();
       payables = PayableProvider();
       await payables.load();
     });
@@ -44,15 +46,23 @@ void main() {
       child: const MaterialApp(home: Scaffold(body: PayablesScreen())),
     ));
     await tester.tap(find.byIcon(Icons.add));
+    // The dialog opens once the known names are read from the database.
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump();
+    }
     await tester.pumpAndSettle();
   }
 
   /// Taps Add and lets the database work finish outside the fake clock.
   Future<void> tapAdd(WidgetTester tester) async {
     await tester.tap(find.widgetWithText(ElevatedButton, 'Add'));
-    await tester.pump();
-    await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 300)));
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump();
+    }
     await tester.pumpAndSettle();
   }
 
@@ -88,6 +98,61 @@ void main() {
         await tester.runAsync(() => DatabaseHelper().getCashAccounts());
     expect(accounts!.map((a) => (a.type, a.balance)), [('momo', 50000.0)]);
     // Let the confirmation snackbar time out.
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('picks a known name with its phone and what is owed',
+      (tester) async {
+    await openDialog(tester, seed: () async {
+      final db = await DatabaseHelper().database;
+      await db.insert('customers', {
+        'name': 'Gasabo Sawmill',
+        'phone': '0788555000',
+        'created_at': DateTime(2026).toIso8601String(),
+      });
+      await db.insert('payables', {
+        'creditor_name': 'Gasabo Sawmill',
+        'reason': 'other',
+        'original_amount': 30000,
+        'amount_paid': 0,
+        'balance': 30000,
+        'status': 'open',
+        'date_incurred': DateTime(2026, 2).toIso8601String(),
+      });
+    });
+
+    await tester.enterText(field('Creditor Name *'), 'gasa');
+    await tester.pumpAndSettle();
+    expect(find.text('0788555000 · Owed 30,000 RWF'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ListTile, 'Gasabo Sawmill'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Existing name'), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, '0788555000'), findsOneWidget);
+    await tester.enterText(field('Amount *'), '12000');
+    await tester.pump();
+    await tapAdd(tester);
+
+    expect(find.text('Add Payable'), findsNothing);
+    final added =
+        payables.payables.firstWhere((p) => p.originalAmount == 12000);
+    expect(added.creditorName, 'Gasabo Sawmill');
+    expect(added.creditorPhone, '0788555000');
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('saves a new creditor with the phone typed', (tester) async {
+    await openDialog(tester);
+
+    await tester.enterText(field('Creditor Name *'), 'Nyabugogo Hardware');
+    await tester.pump();
+    expect(find.text('New name'), findsOneWidget);
+    await tester.enterText(field('Phone (optional)'), '0733111222');
+    await tester.enterText(field('Amount *'), '8000');
+    await tester.pump();
+    await tapAdd(tester);
+
+    expect(payables.payables.single.creditorPhone, '0733111222');
     await tester.pump(const Duration(seconds: 5));
   });
 }

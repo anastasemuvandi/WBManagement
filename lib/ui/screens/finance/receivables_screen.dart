@@ -8,6 +8,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
 import '../../widgets/amount_field.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/party_name_field.dart';
 import '../../widgets/payment_split.dart';
 import '../../widgets/status_chip.dart';
 import 'receivable_detail_screen.dart';
@@ -111,8 +112,12 @@ class ReceivablesScreen extends StatelessWidget {
   }
 
   Future<void> _showAddDialog(BuildContext context) async {
+    final parties = await context.read<ReceivableProvider>().knownParties();
+    if (!context.mounted) return;
     final formKey = GlobalKey<FormState>();
     final nameCtrl = TextEditingController();
+    final nameFocus = FocusNode();
+    final phoneCtrl = TextEditingController();
     final amtCtrl = TextEditingController();
     final noteCtrl = TextEditingController();
     final momoCtrl = TextEditingController();
@@ -152,16 +157,19 @@ class ReceivablesScreen extends StatelessWidget {
                     onChanged: (v) => setDialogState(() => category = v!),
                   ),
                   const SizedBox(height: 8),
-                  TextFormField(
+                  PartyNameField(
+                    parties: parties,
+                    label: 'Person / Company Name *',
+                    missingText: 'Enter who owes the money',
                     controller: nameCtrl,
-                    decoration: const InputDecoration(
-                        labelText: 'Person / Company Name *'),
-                    textCapitalization: TextCapitalization.words,
-                    autofocus: true,
-                    validator: (v) => v == null || v.trim().isEmpty
-                        ? 'Enter who owes the money'
-                        : null,
+                    focusNode: nameFocus,
+                    onSelected: (p) => setDialogState(() {
+                      if (p.phone != null) phoneCtrl.text = p.phone!;
+                    }),
+                    onChanged: () => setDialogState(() {}),
                   ),
+                  const SizedBox(height: 8),
+                  PhoneField(controller: phoneCtrl),
                   const SizedBox(height: 8),
                   AmountField(
                     controller: amtCtrl,
@@ -244,6 +252,8 @@ class ReceivablesScreen extends StatelessWidget {
     final receivables = context.read<ReceivableProvider>();
     final ok = await receivables.createManual(
           debtorName: nameCtrl.text.trim(),
+          debtorPhone:
+              phoneCtrl.text.trim().isEmpty ? null : phoneCtrl.text.trim(),
           amount: amount(),
           category: category,
           date: selectedDate,

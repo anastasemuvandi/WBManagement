@@ -3,6 +3,7 @@ import '../constants.dart';
 class Payable {
   final int? id;
   final String creditorName;
+  final String? creditorPhone;
   final String? description;
   // A key of [kPayableReasons].
   final String reason;
@@ -15,6 +16,7 @@ class Payable {
   const Payable({
     this.id,
     required this.creditorName,
+    this.creditorPhone,
     this.description,
     this.reason = 'other',
     required this.originalAmount,
@@ -35,6 +37,7 @@ class Payable {
   Payable copyWith({
     int? id,
     String? creditorName,
+    String? creditorPhone,
     String? description,
     String? reason,
     double? originalAmount,
@@ -46,6 +49,7 @@ class Payable {
       Payable(
         id: id ?? this.id,
         creditorName: creditorName ?? this.creditorName,
+        creditorPhone: creditorPhone ?? this.creditorPhone,
         description: description ?? this.description,
         reason: reason ?? this.reason,
         originalAmount: originalAmount ?? this.originalAmount,
@@ -58,6 +62,7 @@ class Payable {
   factory Payable.fromMap(Map<String, dynamic> map) => Payable(
         id: map['id'] as int?,
         creditorName: map['creditor_name'] as String,
+        creditorPhone: map['creditor_phone'] as String?,
         description: map['description'] as String?,
         reason: map['reason'] as String? ?? 'other',
         originalAmount: (map['original_amount'] as num).toDouble(),
@@ -70,6 +75,7 @@ class Payable {
   Map<String, dynamic> toMap() => {
         if (id != null) 'id': id,
         'creditor_name': creditorName,
+        'creditor_phone': creditorPhone,
         'description': description,
         'reason': reason,
         'original_amount': originalAmount,
