@@ -57,7 +57,7 @@ class ExpensesScreen extends StatelessWidget {
       MaterialPageRoute(
         builder: (_) => ExpenseFormScreen(expense: expense),
       ),
-    ).then((_) => context.read<DashboardProvider>().load());
+    );
   }
 
   Future<void> _delete(

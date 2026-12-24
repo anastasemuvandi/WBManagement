@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../../core/database/database_helper.dart' show failureText;
 import '../../../core/models/expense.dart';
 import '../../../core/providers/cash_account_provider.dart';
+import '../../../core/providers/dashboard_provider.dart';
 import '../../../core/providers/expense_provider.dart';
 import '../../../core/constants.dart';
 import '../../../core/utils/formatters.dart';
@@ -93,7 +94,9 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
 
     setState(() => _saving = false);
     if (ok && mounted) {
+      // Refreshed here, whichever screen opened the form.
       context.read<CashAccountProvider>().load();
+      context.read<DashboardProvider>().load();
       Navigator.pop(context);
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
