@@ -8,7 +8,10 @@ class DashboardMetrics {
   final double todayDebt;
   final int todaySaleCount;
   final double monthRevenue;
+  // Expenses recorded this month, apart from the cost of the goods sold.
   final double monthExpenses;
+  // What the goods sold this month cost to buy.
+  final double monthCogs;
   final double monthProfit;
   final double totalReceivables;
   final double totalPayables;
@@ -25,6 +28,7 @@ class DashboardMetrics {
     required this.todaySaleCount,
     required this.monthRevenue,
     required this.monthExpenses,
+    required this.monthCogs,
     required this.monthProfit,
     required this.totalReceivables,
     required this.totalPayables,
@@ -42,6 +46,7 @@ class DashboardMetrics {
     todaySaleCount: 0,
     monthRevenue: 0,
     monthExpenses: 0,
+    monthCogs: 0,
     monthProfit: 0,
     totalReceivables: 0,
     totalPayables: 0,
@@ -101,8 +106,7 @@ class DashboardProvider extends ChangeNotifier {
       final monthly = futures[10] as List<Map<String, dynamic>>;
 
       final monthRev = monthTotals['total'] ?? 0;
-      final totalExpenses = monthExpenses + monthCogs;
-      final monthProfit = monthRev - totalExpenses;
+      final monthProfit = monthRev - monthExpenses - monthCogs;
 
       // Count low stock products
       final products = await _db.getProducts(activeOnly: true);
@@ -115,7 +119,8 @@ class DashboardProvider extends ChangeNotifier {
         todayDebt: todayTotals['debt'] ?? 0,
         todaySaleCount: todayCount,
         monthRevenue: monthRev,
-        monthExpenses: totalExpenses,
+        monthExpenses: monthExpenses,
+        monthCogs: monthCogs,
         monthProfit: monthProfit,
         totalReceivables: receivables,
         totalPayables: payables,

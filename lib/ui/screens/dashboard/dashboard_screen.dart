@@ -120,12 +120,29 @@ class DashboardScreen extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 8),
-                StatCard(
-                  title: 'Total Expenses + COGS',
-                  value: formatCurrencyCompact(m.monthExpenses),
-                  fullValue: formatCurrency(m.monthExpenses),
-                  icon: Icons.money_off_outlined,
-                  color: AppTheme.warningColor,
+                Row(
+                  children: [
+                    Expanded(
+                      child: StatCard(
+                        title: 'Expenses',
+                        value: formatCurrencyCompact(m.monthExpenses),
+                        fullValue: formatCurrency(m.monthExpenses),
+                        icon: Icons.money_off_outlined,
+                        color: AppTheme.warningColor,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: StatCard(
+                        title: 'COGS',
+                        value: formatCurrencyCompact(m.monthCogs),
+                        fullValue: formatCurrency(m.monthCogs),
+                        subtitle: 'Cost of wood sold',
+                        icon: Icons.inventory_2_outlined,
+                        color: AppTheme.warningColor,
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 16),
 
