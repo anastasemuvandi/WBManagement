@@ -1,8 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
-import 'package:path/path.dart' show join;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import 'package:timberb_management/core/constants.dart';
 import 'package:timberb_management/core/database/database_helper.dart';
 import 'package:timberb_management/core/models/payable.dart';
 import 'package:timberb_management/core/models/receivable.dart';
@@ -13,13 +13,21 @@ import 'package:timberb_management/core/providers/receivable_provider.dart';
 /// case the detail screens used to fail on: the record exists in the database
 /// but was never loaded into the provider's in-memory list.
 void main() {
+  late Directory dir;
+
   setUpAll(() async {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
-    // Start from a database built by the current schema, not one left behind
-    // by an earlier run at an older version.
-    await databaseFactory.deleteDatabase(
-        join(await databaseFactory.getDatabasesPath(), kDbName));
+    // A fresh folder of our own, so the database is built by the current
+    // schema and the app's own database is never touched: on desktop the
+    // default folder is where the app keeps its data.
+    dir = await Directory.systemTemp.createTemp('wb_payment_recording_test');
+    await databaseFactory.setDatabasesPath(dir.path);
+  });
+
+  tearDownAll(() async {
+    await DatabaseHelper().close();
+    await dir.delete(recursive: true);
   });
 
   setUp(() async {
@@ -97,7 +105,7 @@ void main() {
       final resolved = await provider.getById(id);
 
       expect(resolved, isNotNull);
-      expect(resolved!.debtorName, 'Jean Uwimana');
+      expect(resolved!.debtorName, 'JEAN UWIMANA');
       // Caching it is what lets the detail screen keep live-updating.
       expect(provider.receivableById(id), isNotNull);
     });
@@ -182,9 +190,9 @@ void main() {
       await provider.load();
 
       expect(provider.creditors, [
-        (name: 'Amahoro Hardware', owed: 0.0),
-        // The latest spelling wins.
-        (name: 'kigali timber ltd', owed: 95000.0),
+        (name: 'AMAHORO HARDWARE', owed: 0.0),
+        // One entry however the name was typed.
+        (name: 'KIGALI TIMBER LTD', owed: 95000.0),
       ]);
     });
 
@@ -196,7 +204,7 @@ void main() {
       final resolved = await provider.getById(id);
 
       expect(resolved, isNotNull);
-      expect(resolved!.creditorName, 'Kigali Timber Ltd');
+      expect(resolved!.creditorName, 'KIGALI TIMBER LTD');
       expect(provider.payableById(id), isNotNull);
     });
 
