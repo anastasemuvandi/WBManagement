@@ -7,6 +7,7 @@ import '../../../core/providers/sale_provider.dart';
 import '../../../core/providers/receivable_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
+import 'create_sale_screen.dart';
 
 class SaleDetailScreen extends StatefulWidget {
   final int saleId;
@@ -69,6 +70,13 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
       appBar: AppBar(
         title: Text('Invoice #${sale.id?.toString().padLeft(5, '0')}'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.edit_outlined),
+            tooltip: 'Edit Sale',
+            onPressed: () async {
+              if (await openSaleEditor(context, sale)) _load();
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.print_outlined),
             tooltip: 'Print / Share Invoice',

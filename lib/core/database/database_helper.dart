@@ -1317,8 +1317,9 @@ class DatabaseHelper {
   /// [InsufficientFundsException], to take the balance below zero, so the
   /// transaction it runs in is rolled back.
   static Future<void> changeBalance(
-      DatabaseExecutor db, int accountId, double delta) async {
-    if (delta < 0) {
+      DatabaseExecutor db, int accountId, double delta,
+      {bool checkFunds = true}) async {
+    if (delta < 0 && checkFunds) {
       final rows = await db.query('cash_accounts',
           columns: ['name', 'balance'],
           where: 'id = ?',
@@ -1376,14 +1377,19 @@ class DatabaseHelper {
 
   /// Takes a sale's deposits back out of their accounts, together with those
   /// of the repayments made on its debt.
-  static Future<void> reverseSalePayments(DatabaseExecutor db, int saleId) async {
+  /// Takes the sale's payments, and its debt's repayments, back out of their
+  /// accounts. Without [checkFunds] an account may go below zero: the caller
+  /// checks the balances once it has put money back in.
+  static Future<void> reverseSalePayments(DatabaseExecutor db, int saleId,
+      {bool checkFunds = true}) async {
     const where = 'sale_id = ? OR receivable_payment_id IN ('
         'SELECT rp.id FROM receivable_payments rp '
         'JOIN receivables r ON r.id = rp.receivable_id WHERE r.sale_id = ?)';
     final rows = await db
         .query('cash_transactions', where: where, whereArgs: [saleId, saleId]);
     for (final tx in rows.map(CashTransaction.fromMap)) {
-      await changeBalance(db, tx.accountId, -tx.amount);
+      await changeBalance(db, tx.accountId, -tx.amount,
+          checkFunds: checkFunds);
     }
     await db
         .delete('cash_transactions', where: where, whereArgs: [saleId, saleId]);

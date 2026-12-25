@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../../core/database/database_helper.dart' show failureText;
 import '../../../core/models/cash_account.dart';
 import '../../../core/models/customer.dart';
 import '../../../core/models/product.dart';
@@ -18,6 +19,37 @@ import '../../widgets/account_picker.dart';
 import '../../widgets/amount_field.dart';
 import 'sale_detail_screen.dart';
 
+/// Opens [sale] for editing, or explains why it cannot be edited. Returns
+/// whether it was changed.
+Future<bool> openSaleEditor(BuildContext context, Sale sale) async {
+  final sales = context.read<SaleProvider>();
+  final blocked = await sales.editBlockReason(sale.id!);
+  if (!context.mounted) return false;
+  if (blocked != null) {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Cannot Edit Sale'),
+        content: Text(blocked),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
+        ],
+      ),
+    );
+    return false;
+  }
+  final items = await sales.getSaleItems(sale.id!);
+  if (!context.mounted) return false;
+  final changed = await Navigator.push<bool>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => CreateSaleScreen.edit(sale: sale, items: items),
+    ),
+  );
+  return changed == true;
+}
+
 class _LineItem {
   Product product;
   StockBatch batch;
@@ -31,8 +63,20 @@ class _LineItem {
   double get lineTotal => quantity * unitPrice;
 }
 
+/// Records a new sale, or with [sale] and its [items] edits that sale: the
+/// form opens filled in with it, and saving replaces it (see
+/// SaleProvider.updateSale) and returns true.
 class CreateSaleScreen extends StatefulWidget {
-  const CreateSaleScreen({super.key});
+  final Sale? sale;
+  final List<SaleItem> items;
+
+  const CreateSaleScreen({super.key}) : sale = null, items = const [];
+
+  const CreateSaleScreen.edit({
+    super.key,
+    required Sale this.sale,
+    required this.items,
+  });
 
   @override
   State<CreateSaleScreen> createState() => _CreateSaleScreenState();
@@ -56,13 +100,75 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
   // Account chosen per method, for methods with more than one account.
   final Map<String, int> _accountIds = {};
   bool _saving = false;
+  // Pieces per batch that the sale being edited took. Saving gives them back
+  // before taking the new quantities, so they count as available.
+  final Map<int, int> _returned = {};
+
+  bool get _editing => widget.sale != null;
 
   @override
   void initState() {
     super.initState();
+    final sale = widget.sale;
+    if (sale != null) _fillFrom(sale);
     context.read<SaleProvider>().getCustomers().then((c) {
-      if (mounted) setState(() => _customers = c);
+      if (!mounted) return;
+      setState(() {
+        _customers = c;
+        if (sale?.customerId != null) {
+          _selectedCustomer =
+              c.where((x) => x.id == sale!.customerId).firstOrNull;
+        }
+      });
     });
+  }
+
+  /// Fills the form with the sale being edited.
+  void _fillFrom(Sale sale) {
+    _saleDate = sale.date;
+    _customerCtrl.text = sale.customerName ?? '';
+    _phoneCtrl.text = sale.customerPhone ?? '';
+    _notesCtrl.text = sale.notes ?? '';
+    _debtCtrl.text = formatAmountInput(sale.debtAmount);
+    if (sale.momoAmount > 0) _momoCtrl.text = formatAmountInput(sale.momoAmount);
+    if (sale.bankAmount > 0) _bankCtrl.text = formatAmountInput(sale.bankAmount);
+    for (final item in widget.items) {
+      if (item.batchId == null) continue;
+      _returned[item.batchId!] = (_returned[item.batchId!] ?? 0) + item.quantity;
+    }
+    final products = context.read<ProductProvider>();
+    for (final item in widget.items) {
+      final product =
+          products.products.where((p) => p.id == item.productId).firstOrNull;
+      final batch = _batchesOf(product?.id)
+          .where((b) => b.id == item.batchId)
+          .firstOrNull;
+      // editBlockReason keeps sales whose batches are gone out of here.
+      if (product == null || batch == null) continue;
+      final existing = _items.where((i) => i.batch.id == batch.id).firstOrNull;
+      if (existing != null) {
+        existing.quantity += item.quantity;
+      } else {
+        _items.add(_LineItem(product: product, batch: batch)
+          ..quantity = item.quantity
+          ..unitPrice = item.unitPrice);
+      }
+    }
+    context.read<SaleProvider>().getSaleAccountIds(sale.id!).then((ids) {
+      if (mounted) setState(() => _accountIds.addAll(ids));
+    });
+  }
+
+  /// The product's batches that can be sold from, each with the pieces the
+  /// sale being edited took from it counted back in.
+  List<StockBatch> _batchesOf(int? productId) {
+    if (productId == null) return const [];
+    return [
+      for (final b
+          in context.read<ProductProvider>().allBatchesFor(productId))
+        if (b.quantity + (_returned[b.id] ?? 0) > 0)
+          b.copyWith(quantity: b.quantity + (_returned[b.id] ?? 0)),
+    ];
   }
 
   @override
@@ -103,7 +209,7 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
     // separately; a product with no stock left keeps a disabled row.
     final rows = <(Product, StockBatch?)>[
       for (final p in products)
-        ...switch (provider.batchesFor(p.id!)) {
+        ...switch (_batchesOf(p.id)) {
           [] => [(p, null)],
           final batches => batches.map((b) => (p, b)),
         },
@@ -139,7 +245,7 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
                 separatorBuilder: (_, __) => const Divider(height: 1),
                 itemBuilder: (_, i) {
                   final (p, batch) = rows[i];
-                  final priced = provider.batchesFor(p.id!).length > 1;
+                  final priced = _batchesOf(p.id).length > 1;
                   return ListTile(
                     enabled: batch != null,
                     title: Text(p.name),
@@ -246,31 +352,49 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
             ))
         .toList();
 
-    final saleId = await context.read<SaleProvider>().createSale(
-      sale: sale,
-      items: saleItems,
-      accountIds: _accountIds,
-    );
-
-    setState(() => _saving = false);
+    final sales = context.read<SaleProvider>();
+    final int? saleId;
+    if (_editing) {
+      final ok = await sales.updateSale(
+        saleId: widget.sale!.id!,
+        sale: sale,
+        items: saleItems,
+        accountIds: _accountIds,
+      );
+      saleId = ok ? widget.sale!.id : null;
+    } else {
+      saleId = await sales.createSale(
+        sale: sale,
+        items: saleItems,
+        accountIds: _accountIds,
+      );
+    }
 
     if (!mounted) return;
+    setState(() => _saving = false);
 
     if (saleId != null) {
       context.read<ProductProvider>().load();
       context.read<CashAccountProvider>().load();
       context.read<ReceivableProvider>().load();
       context.read<DashboardProvider>().load();
-      // Navigate to detail / offer invoice
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) => SaleDetailScreen(saleId: saleId),
-        ),
-      );
+      if (_editing) {
+        Navigator.pop(context, true);
+      } else {
+        // Navigate to detail / offer invoice
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) => SaleDetailScreen(saleId: saleId!),
+          ),
+        );
+      }
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to save sale')),
+        SnackBar(
+          content: Text(failureText(sales.error,
+              _editing ? 'Could not save the changes' : 'Failed to save sale')),
+        ),
       );
     }
   }
@@ -498,7 +622,7 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('New Sale')),
+      appBar: AppBar(title: Text(_editing ? 'Edit Sale' : 'New Sale')),
       body: Form(
         key: _formKey,
         child: Column(
@@ -650,7 +774,7 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
                               color: Colors.white,
                             ),
                           )
-                        : const Text('Save Sale'),
+                        : Text(_editing ? 'Save Changes' : 'Save Sale'),
                   ),
                 ],
               ),

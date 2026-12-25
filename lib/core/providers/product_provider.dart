@@ -32,6 +32,10 @@ class ProductProvider extends ChangeNotifier {
   List<StockBatch> batchesFor(int productId) =>
       (_batches[productId] ?? const []).where((b) => b.quantity > 0).toList();
 
+  /// All of the product's batches, emptied ones included, oldest first.
+  List<StockBatch> allBatchesFor(int productId) =>
+      _batches[productId] ?? const [];
+
   double stockValueOf(Product product) =>
       batchesFor(product.id!).fold(0, (sum, b) => sum + b.stockValue);
 

@@ -95,6 +95,7 @@ class _SalesScreenState extends State<SalesScreen> {
                     builder: (_) => SaleDetailScreen(saleId: sales[i].id!),
                   ),
                 ),
+                onEdit: () => openSaleEditor(context, sales[i]),
                 onDelete: () => _deleteSale(context, sales[i]),
               ),
             ),
@@ -196,11 +197,13 @@ class _FilterChip extends StatelessWidget {
 class _SaleTile extends StatelessWidget {
   final Sale sale;
   final VoidCallback onTap;
+  final VoidCallback onEdit;
   final VoidCallback onDelete;
 
   const _SaleTile({
     required this.sale,
     required this.onTap,
+    required this.onEdit,
     required this.onDelete,
   });
 
@@ -236,49 +239,59 @@ class _SaleTile extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.end,
           children: [
-            Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  formatCurrency(sale.totalAmount),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
-                  ),
-                ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: sale.isCash
-                        ? AppTheme.cashColor.withValues(alpha: 0.1)
-                        : AppTheme.debtColor.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    sale.settlementLabel,
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: sale.isCash
-                          ? AppTheme.cashColor
-                          : AppTheme.debtColor,
-                      fontWeight: FontWeight.w600,
+            // Shrinks a long total to fit beside the menu button instead of
+            // overflowing.
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      formatCurrency(sale.totalAmount),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
                     ),
-                  ),
+                    Container(
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: sale.isCash
+                            ? AppTheme.cashColor.withValues(alpha: 0.1)
+                            : AppTheme.debtColor.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        sale.settlementLabel,
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: sale.isCash
+                              ? AppTheme.cashColor
+                              : AppTheme.debtColor,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
             PopupMenuButton<String>(
               icon: const Icon(Icons.more_vert, size: 18),
               itemBuilder: (_) => [
                 const PopupMenuItem(
                     value: 'view', child: Text('View Details')),
+                const PopupMenuItem(value: 'edit', child: Text('Edit')),
                 const PopupMenuItem(
                     value: 'delete', child: Text('Delete')),
               ],
               onSelected: (v) {
                 if (v == 'view') onTap();
+                if (v == 'edit') onEdit();
                 if (v == 'delete') onDelete();
               },
             ),

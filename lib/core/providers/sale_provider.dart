@@ -1,5 +1,6 @@
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
+import 'package:sqflite/sqflite.dart' show Transaction;
 import '../database/database_helper.dart';
 import '../models/customer.dart';
 import '../models/sale.dart';
@@ -53,96 +54,114 @@ class SaleProvider extends ChangeNotifier {
     Map<String, int> accountIds = const {},
   }) async {
     try {
-      final settled = sale.debtAmount +
-          sale.cashAmount +
-          sale.momoAmount +
-          sale.bankAmount;
-      if (sale.debtAmount < 0 ||
-          sale.cashAmount < 0 ||
-          sale.momoAmount < 0 ||
-          sale.bankAmount < 0 ||
-          (settled - sale.totalAmount).abs() > 0.005) {
-        throw ArgumentError('Payment parts do not add up to the total');
-      }
-
-      final db = DatabaseHelper();
-      final dbRaw = await db.database;
-
-      int saleId = -1;
-
+      _checkParts(sale);
+      final dbRaw = await _db.database;
+      late int saleId;
       await dbRaw.transaction((txn) async {
-        var toSave = sale;
-        final name = sale.customerName?.trim() ?? '';
-        if (name.isNotEmpty) {
-          toSave = sale.copyWith(
-            customerId: await DatabaseHelper.resolveCustomer(
-              txn,
-              selectedId: sale.customerId,
-              name: name,
-              phone: sale.customerPhone,
-            ),
-          );
-        }
-        saleId = await txn.insert('sales', toSave.toMap());
-
-        for (final item in items) {
-          if (item.batchId != null) {
-            final taken = await txn.rawUpdate(
-              'UPDATE stock_batches SET quantity = quantity - ? '
-              'WHERE id = ? AND quantity >= ?',
-              [item.quantity, item.batchId, item.quantity],
-            );
-            if (taken == 0) {
-              throw StateError(
-                  'Not enough stock left for ${item.productName}');
-            }
-          }
-          await txn.insert(
-              'sale_items', item.copyWith(saleId: saleId).toMap());
-          await txn.rawUpdate(
-            'UPDATE products SET quantity_in_pieces = quantity_in_pieces - ? WHERE id = ?',
-            [item.quantity, item.productId],
-          );
-        }
-
-        if (sale.debtAmount > 0) {
-          final receivable = Receivable(
-            saleId: saleId,
-            debtorName: name.isNotEmpty ? name : 'Unknown',
-            debtorPhone: sale.customerPhone,
-            originalAmount: sale.debtAmount,
-            amountPaid: 0,
-            balance: sale.debtAmount,
-            status: 'open',
-            date: sale.date,
-          );
-          await txn.insert('receivables', receivable.toMap());
-        }
-
-        for (final (type, amount) in [
-          ('cash', sale.cashAmount),
-          ('momo', sale.momoAmount),
-          ('bank', sale.bankAmount),
-        ]) {
-          if (amount <= 0) continue;
-          await DatabaseHelper.depositPayment(
-            txn,
-            type: type,
-            accountId: accountIds[type],
-            amount: amount,
-            date: sale.date,
-            note: 'Sale #${saleId.toString().padLeft(5, '0')}',
-            saleId: saleId,
-          );
-        }
+        saleId = await _writeSale(txn, sale, items, accountIds);
       });
-
       await load();
       return saleId;
     } catch (e) {
       _error = e.toString();
       notifyListeners();
       return null;
+    }
+  }
+
+  /// Why the sale cannot be edited, or null when it can. A sale whose debt
+  /// has repayments cannot, nor one with items from before price batches or
+  /// from a product or batch since deleted: the edit could not put their
+  /// stock back where it came from.
+  Future<String?> editBlockReason(int saleId) async {
+    final db = await _db.database;
+    final repaid = await db.rawQuery(
+      'SELECT COUNT(*) AS n FROM receivable_payments rp '
+      'JOIN receivables r ON r.id = rp.receivable_id WHERE r.sale_id = ?',
+      [saleId],
+    );
+    if (((repaid.first['n'] as num?) ?? 0) > 0) {
+      return 'The customer has already repaid part of this sale\'s debt. '
+          'Remove those repayments from the debt first, then edit the sale.';
+    }
+    final orphans = await db.rawQuery(
+      'SELECT COUNT(*) AS n FROM sale_items si '
+      'LEFT JOIN stock_batches b ON b.id = si.batch_id '
+      'WHERE si.sale_id = ? AND b.id IS NULL',
+      [saleId],
+    );
+    if (((orphans.first['n'] as num?) ?? 0) > 0) {
+      return 'This sale has items recorded before stock was tracked by '
+          'purchase price, or from a deleted product. Delete it and record '
+          'it again instead.';
+    }
+    return null;
+  }
+
+  /// The account each method of the sale's payment went into, so an edit
+  /// can offer the same ones.
+  Future<Map<String, int>> getSaleAccountIds(int saleId) async {
+    final db = await _db.database;
+    final rows = await db.rawQuery(
+      'SELECT a.type AS type, t.account_id AS account_id '
+      'FROM cash_transactions t JOIN cash_accounts a ON a.id = t.account_id '
+      'WHERE t.sale_id = ?',
+      [saleId],
+    );
+    return {
+      for (final r in rows) r['type'] as String: r['account_id'] as int,
+    };
+  }
+
+  /// Replaces sale [saleId] with [sale] and [items], keeping its number: the
+  /// old sale is undone as [deleteSale] does, then the new one recorded as
+  /// [createSale] does, all at once. Fails, changing nothing, when
+  /// [editBlockReason] gives a reason or the new sale could not be created.
+  /// Callers reload the product, cash account and receivable providers
+  /// afterwards.
+  Future<bool> updateSale({
+    required int saleId,
+    required Sale sale,
+    required List<SaleItem> items,
+    Map<String, int> accountIds = const {},
+  }) async {
+    try {
+      _checkParts(sale);
+      final blocked = await editBlockReason(saleId);
+      if (blocked != null) throw StateError(blocked);
+      final dbRaw = await _db.database;
+      await dbRaw.transaction((txn) async {
+        final old = (await txn.query('sale_items',
+                where: 'sale_id = ?', whereArgs: [saleId]))
+            .map(SaleItem.fromMap)
+            .toList();
+        final before = {
+          for (final r in await txn.query('cash_accounts',
+              columns: ['id', 'name', 'balance']))
+            r['id'] as int: r,
+        };
+        // The old payments come out before the new ones go in, so an
+        // account may dip below zero in between: an unchanged payment must
+        // not fail because its money has since been spent. Only the end
+        // result is checked.
+        await _undoSale(txn, saleId, old, checkFunds: false);
+        await _writeSale(txn, sale.copyWith(id: saleId), items, accountIds);
+        for (final r in await txn.query('cash_accounts',
+            columns: ['id', 'balance'])) {
+          final balance = (r['balance'] as num).toDouble();
+          final was = before[r['id']];
+          if (balance >= -0.005 || was == null) continue;
+          final had = (was['balance'] as num).toDouble();
+          throw InsufficientFundsException(
+              was['name'] as String, had, had - balance);
+        }
+      });
+      await load();
+      return true;
+    } catch (e) {
+      _error = e.toString();
+      notifyListeners();
+      return false;
     }
   }
 
@@ -153,62 +172,7 @@ class SaleProvider extends ChangeNotifier {
     try {
       final items = await _db.getSaleItems(saleId);
       final dbRaw = await _db.database;
-
-      await dbRaw.transaction((txn) async {
-        for (final item in items) {
-          await txn.rawUpdate(
-            'UPDATE products SET quantity_in_pieces = quantity_in_pieces + ? WHERE id = ?',
-            [item.quantity, item.productId],
-          );
-          final restored = item.batchId == null
-              ? 0
-              : await txn.rawUpdate(
-                  'UPDATE stock_batches SET quantity = quantity + ? WHERE id = ?',
-                  [item.quantity, item.batchId],
-                );
-          // Older sales have no batch, so their pieces go back to the batch
-          // at the cost they were sold at.
-          if (restored == 0) {
-            final cost = item.unitCost ??
-                (await txn.query(
-                  'products',
-                  columns: ['default_purchase_price'],
-                  where: 'id = ?',
-                  whereArgs: [item.productId],
-                ))
-                    .map((r) => (r['default_purchase_price'] as num).toDouble())
-                    .firstOrNull ??
-                0;
-            await DatabaseHelper.addToBatch(
-              txn,
-              productId: item.productId,
-              purchasePrice: cost,
-              quantity: item.quantity,
-            );
-          }
-        }
-        await DatabaseHelper.reverseSalePayments(txn, saleId);
-        // Clean up receivable payments before deleting the receivable
-        final receivableRows = await txn.query(
-          'receivables',
-          columns: ['id'],
-          where: 'sale_id = ?',
-          whereArgs: [saleId],
-        );
-        for (final row in receivableRows) {
-          await txn.delete(
-            'receivable_payments',
-            where: 'receivable_id = ?',
-            whereArgs: [row['id']],
-          );
-        }
-        await txn
-            .delete('receivables', where: 'sale_id = ?', whereArgs: [saleId]);
-        await txn
-            .delete('sale_items', where: 'sale_id = ?', whereArgs: [saleId]);
-        await txn.delete('sales', where: 'id = ?', whereArgs: [saleId]);
-      });
-
+      await dbRaw.transaction((txn) => _undoSale(txn, saleId, items));
       _sales.removeWhere((s) => s.id == saleId);
       notifyListeners();
       return true;
@@ -217,6 +181,150 @@ class SaleProvider extends ChangeNotifier {
       notifyListeners();
       return false;
     }
+  }
+
+  static void _checkParts(Sale sale) {
+    final settled =
+        sale.debtAmount + sale.cashAmount + sale.momoAmount + sale.bankAmount;
+    if (sale.debtAmount < 0 ||
+        sale.cashAmount < 0 ||
+        sale.momoAmount < 0 ||
+        sale.bankAmount < 0 ||
+        (settled - sale.totalAmount).abs() > 0.005) {
+      throw ArgumentError('Payment parts do not add up to the total');
+    }
+  }
+
+  /// Within [txn], records the sale (under its own id when it has one) as
+  /// [createSale] describes, and returns its id.
+  static Future<int> _writeSale(
+    Transaction txn,
+    Sale sale,
+    List<SaleItem> items,
+    Map<String, int> accountIds,
+  ) async {
+    var toSave = sale;
+    final name = sale.customerName?.trim() ?? '';
+    if (name.isNotEmpty) {
+      toSave = sale.copyWith(
+        customerId: await DatabaseHelper.resolveCustomer(
+          txn,
+          selectedId: sale.customerId,
+          name: name,
+          phone: sale.customerPhone,
+        ),
+      );
+    }
+    final saleId = await txn.insert('sales', toSave.toMap());
+
+    for (final item in items) {
+      if (item.batchId != null) {
+        final taken = await txn.rawUpdate(
+          'UPDATE stock_batches SET quantity = quantity - ? '
+          'WHERE id = ? AND quantity >= ?',
+          [item.quantity, item.batchId, item.quantity],
+        );
+        if (taken == 0) {
+          throw StateError('Not enough stock left for ${item.productName}');
+        }
+      }
+      // A fresh row even when the item came from the sale being edited.
+      await txn.insert(
+          'sale_items', item.copyWith(saleId: saleId).toMap()..remove('id'));
+      await txn.rawUpdate(
+        'UPDATE products SET quantity_in_pieces = quantity_in_pieces - ? WHERE id = ?',
+        [item.quantity, item.productId],
+      );
+    }
+
+    if (sale.debtAmount > 0) {
+      final receivable = Receivable(
+        saleId: saleId,
+        debtorName: name.isNotEmpty ? name : 'Unknown',
+        debtorPhone: sale.customerPhone,
+        originalAmount: sale.debtAmount,
+        amountPaid: 0,
+        balance: sale.debtAmount,
+        status: 'open',
+        date: sale.date,
+      );
+      await txn.insert('receivables', receivable.toMap());
+    }
+
+    for (final (type, amount) in [
+      ('cash', sale.cashAmount),
+      ('momo', sale.momoAmount),
+      ('bank', sale.bankAmount),
+    ]) {
+      if (amount <= 0) continue;
+      await DatabaseHelper.depositPayment(
+        txn,
+        type: type,
+        accountId: accountIds[type],
+        amount: amount,
+        date: sale.date,
+        note: 'Sale #${saleId.toString().padLeft(5, '0')}',
+        saleId: saleId,
+      );
+    }
+    return saleId;
+  }
+
+  /// Within [txn], deletes the sale and undoes it as [deleteSale] describes.
+  static Future<void> _undoSale(
+      Transaction txn, int saleId, List<SaleItem> items,
+      {bool checkFunds = true}) async {
+    for (final item in items) {
+      await txn.rawUpdate(
+        'UPDATE products SET quantity_in_pieces = quantity_in_pieces + ? WHERE id = ?',
+        [item.quantity, item.productId],
+      );
+      final restored = item.batchId == null
+          ? 0
+          : await txn.rawUpdate(
+              'UPDATE stock_batches SET quantity = quantity + ? WHERE id = ?',
+              [item.quantity, item.batchId],
+            );
+      // Older sales have no batch, so their pieces go back to the batch
+      // at the cost they were sold at.
+      if (restored == 0) {
+        final cost = item.unitCost ??
+            (await txn.query(
+              'products',
+              columns: ['default_purchase_price'],
+              where: 'id = ?',
+              whereArgs: [item.productId],
+            ))
+                .map((r) => (r['default_purchase_price'] as num).toDouble())
+                .firstOrNull ??
+            0;
+        await DatabaseHelper.addToBatch(
+          txn,
+          productId: item.productId,
+          purchasePrice: cost,
+          quantity: item.quantity,
+        );
+      }
+    }
+    await DatabaseHelper.reverseSalePayments(txn, saleId,
+        checkFunds: checkFunds);
+    // Clean up receivable payments before deleting the receivable
+    final receivableRows = await txn.query(
+      'receivables',
+      columns: ['id'],
+      where: 'sale_id = ?',
+      whereArgs: [saleId],
+    );
+    for (final row in receivableRows) {
+      await txn.delete(
+        'receivable_payments',
+        where: 'receivable_id = ?',
+        whereArgs: [row['id']],
+      );
+    }
+    await txn.delete('receivables', where: 'sale_id = ?', whereArgs: [saleId]);
+    await txn.delete('sale_items', where: 'sale_id = ?', whereArgs: [saleId]);
+    await txn.delete('sales', where: 'id = ?', whereArgs: [saleId]);
   }
 
   Future<List<SaleItem>> getSaleItems(int saleId) async {
