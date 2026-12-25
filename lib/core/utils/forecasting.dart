@@ -7,6 +7,8 @@ class MonthlyMetric {
   final double revenue;
   final double expenses;
   final double cogs;
+  // Stock lost or damaged, less stock found; a cost like COGS.
+  final double stockLosses;
   final double profit;
 
   MonthlyMetric({
@@ -14,6 +16,7 @@ class MonthlyMetric {
     required this.revenue,
     required this.expenses,
     required this.cogs,
+    this.stockLosses = 0,
     required this.profit,
   });
 }
@@ -142,7 +145,7 @@ class ForecastingEngine {
     final confidence = _confidence(n);
 
     final revenues = history.map((m) => m.revenue).toList();
-    final expenses = history.map((m) => m.expenses + m.cogs).toList();
+    final expenses = history.map((m) => m.expenses + m.cogs + m.stockLosses).toList();
 
     String method;
     List<double> projRev, projExp, projPro;

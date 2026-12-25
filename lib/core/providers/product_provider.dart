@@ -1,11 +1,13 @@
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart' show Transaction;
+import '../constants.dart';
 import '../database/database_helper.dart';
 import '../models/product.dart';
 import '../utils/formatters.dart';
 import '../models/receivable.dart';
 import '../models/receivable_payment.dart';
+import '../models/stock_adjustment.dart';
 import '../models/stock_batch.dart';
 import '../models/stock_entry.dart';
 
@@ -343,6 +345,101 @@ class ProductProvider extends ChangeNotifier {
       [quantity, purchasePrice, sellingPrice, productId],
     );
   }
+
+  /// Adds [quantity] pieces to the product's stock by hand, or takes them out
+  /// when negative, for [reason] (a key of [kStockIncreaseReasons] or
+  /// [kStockDecreaseReasons]), and records the adjustment. Stock goes to or
+  /// comes from [batchId]; when null, stock taken out comes from the oldest
+  /// batch first and stock added goes to the batch at the product's purchase
+  /// price. No account is touched. Fails, saving nothing, when more is taken
+  /// out than there is.
+  Future<bool> adjustStock({
+    required int productId,
+    required int quantity,
+    required String reason,
+    int? batchId,
+    String? note,
+    DateTime? date,
+  }) async {
+    try {
+      if (quantity == 0) throw ArgumentError('Enter a quantity');
+      final product = _products.firstWhere((p) => p.id == productId);
+      final when = date ?? DateTime.now();
+      final dbRaw = await _db.database;
+      await dbRaw.transaction((txn) async {
+        Future<void> record(int? batch, int qty, double unitCost) =>
+            txn.insert(
+              'stock_adjustments',
+              StockAdjustment(
+                productId: productId,
+                productName: product.name,
+                batchId: batch,
+                date: when,
+                quantity: qty,
+                unitCost: unitCost,
+                reason: reason,
+                note: note,
+              ).toMap(),
+            );
+
+        if (quantity > 0) {
+          var price = product.defaultPurchasePrice;
+          if (batchId != null) {
+            final rows = await txn.query('stock_batches',
+                where: 'id = ? AND product_id = ?',
+                whereArgs: [batchId, productId]);
+            if (rows.isEmpty) throw StateError('Batch not found');
+            price = StockBatch.fromMap(rows.first).purchasePrice;
+          }
+          final id = await DatabaseHelper.addToBatch(
+            txn,
+            productId: productId,
+            purchasePrice: price,
+            quantity: quantity,
+          );
+          await record(id, quantity, price);
+        } else {
+          final rows = await txn.query(
+            'stock_batches',
+            where: batchId != null
+                ? 'id = ? AND product_id = ? AND quantity > 0'
+                : 'product_id = ? AND quantity > 0',
+            whereArgs: batchId != null ? [batchId, productId] : [productId],
+            orderBy: 'created_at ASC, id ASC',
+          );
+          var left = -quantity;
+          for (final batch in rows.map(StockBatch.fromMap)) {
+            if (left == 0) break;
+            final take = batch.quantity < left ? batch.quantity : left;
+            await txn.rawUpdate(
+              'UPDATE stock_batches SET quantity = quantity - ? WHERE id = ?',
+              [take, batch.id],
+            );
+            await record(batch.id, -take, batch.purchasePrice);
+            left -= take;
+          }
+          if (left > 0) {
+            throw StateError('Not enough stock of ${product.name} to remove');
+          }
+        }
+        await txn.rawUpdate(
+          'UPDATE products SET quantity_in_pieces = quantity_in_pieces + ? '
+          'WHERE id = ?',
+          [quantity, productId],
+        );
+      });
+      await _fetch();
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _error = e.toString();
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<List<StockAdjustment>> getStockAdjustments(int productId) =>
+      _db.getStockAdjustments(productId: productId);
 
   Future<bool> deleteProduct(int id) async {
     try {

@@ -12,6 +12,9 @@ class DashboardMetrics {
   final double monthExpenses;
   // What the goods sold this month cost to buy.
   final double monthCogs;
+  // Stock lost, stolen or damaged this month, less stock found (see
+  // DatabaseHelper.getStockLossesForPeriod).
+  final double monthStockLosses;
   final double monthProfit;
   final double totalReceivables;
   final double totalPayables;
@@ -29,6 +32,7 @@ class DashboardMetrics {
     required this.monthRevenue,
     required this.monthExpenses,
     required this.monthCogs,
+    this.monthStockLosses = 0,
     required this.monthProfit,
     required this.totalReceivables,
     required this.totalPayables,
@@ -91,6 +95,7 @@ class DashboardProvider extends ChangeNotifier {
         _db.getTotalAssetValue(),
         _db.getTopProducts(5),
         _db.getMonthlyMetrics(6),
+        _db.getStockLossesForPeriod(monthStart, monthEnd),
       ]);
 
       final todayTotals = futures[0] as Map<String, double>;
@@ -104,9 +109,10 @@ class DashboardProvider extends ChangeNotifier {
       final assetVal = futures[8] as double;
       final topProds = futures[9] as List<Map<String, dynamic>>;
       final monthly = futures[10] as List<Map<String, dynamic>>;
+      final monthLosses = futures[11] as double;
 
       final monthRev = monthTotals['total'] ?? 0;
-      final monthProfit = monthRev - monthExpenses - monthCogs;
+      final monthProfit = monthRev - monthExpenses - monthCogs - monthLosses;
 
       // Count low stock products
       final products = await _db.getProducts(activeOnly: true);
@@ -121,6 +127,7 @@ class DashboardProvider extends ChangeNotifier {
         monthRevenue: monthRev,
         monthExpenses: monthExpenses,
         monthCogs: monthCogs,
+        monthStockLosses: monthLosses,
         monthProfit: monthProfit,
         totalReceivables: receivables,
         totalPayables: payables,
@@ -146,6 +153,7 @@ class DashboardProvider extends ChangeNotifier {
                 revenue: (m['revenue'] as num).toDouble(),
                 expenses: (m['expenses'] as num).toDouble(),
                 cogs: (m['cogs'] as num).toDouble(),
+                stockLosses: (m['stock_losses'] as num).toDouble(),
                 profit: (m['profit'] as num).toDouble(),
               ))
           .toList();

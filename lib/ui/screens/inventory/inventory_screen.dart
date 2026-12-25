@@ -11,6 +11,7 @@ import '../../widgets/section_header.dart';
 import '../../../ui/widgets/stat_card.dart';
 import 'products_screen.dart';
 import 'restock_screen.dart';
+import 'stock_adjustment_dialog.dart';
 
 class InventoryScreen extends StatelessWidget {
   const InventoryScreen({super.key});
@@ -91,6 +92,8 @@ class InventoryScreen extends StatelessWidget {
                         stockValue: provider.stockValueOf(p),
                         highlight: true,
                         onRestock: () => _openRestock(context, p),
+                        onAdjust: () =>
+                            showStockAdjustmentDialog(context, product: p),
                       )),
                   const SizedBox(height: 12),
                 ],
@@ -123,6 +126,8 @@ class InventoryScreen extends StatelessWidget {
                         stockValue: provider.stockValueOf(p),
                         highlight: false,
                         onRestock: () => _openRestock(context, p),
+                        onAdjust: () =>
+                            showStockAdjustmentDialog(context, product: p),
                       )),
               ],
             ),
@@ -157,6 +162,7 @@ class _ProductTile extends StatelessWidget {
   final double stockValue;
   final bool highlight;
   final VoidCallback onRestock;
+  final VoidCallback onAdjust;
 
   const _ProductTile({
     required this.product,
@@ -164,6 +170,7 @@ class _ProductTile extends StatelessWidget {
     required this.stockValue,
     required this.highlight,
     required this.onRestock,
+    required this.onAdjust,
   });
 
   @override
@@ -278,6 +285,20 @@ class _ProductTile extends StatelessWidget {
                     icon: const Icon(Icons.add, size: 14),
                     label: const Text('Restock', style: TextStyle(fontSize: 12)),
                     style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 0),
+                    ),
+                  ),
+                ),
+                // Stock lost, stolen, damaged or found outside a sale or
+                // restock.
+                SizedBox(
+                  height: 32,
+                  child: TextButton.icon(
+                    onPressed: onAdjust,
+                    icon: const Icon(Icons.tune, size: 14),
+                    label: const Text('Adjust', style: TextStyle(fontSize: 12)),
+                    style: TextButton.styleFrom(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 10, vertical: 0),
                     ),

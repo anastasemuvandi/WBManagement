@@ -2,7 +2,7 @@ const String kCurrencySymbol = 'RWF';
 const String kCurrencyCode = 'RWF';
 const String kAppName = 'TimberB Management';
 const String kDbName = 'wb_management.db';
-const int kDbVersion = 15;
+const int kDbVersion = 16;
 
 const List<String> kExpenseCategories = [
   'Rent',
@@ -68,6 +68,24 @@ const Map<String, String> kTopDownReasons = {
   'owner_drawing': 'Owner took money out',
   'charges': 'Bank or MoMo charges',
   'correction': 'Balance correction',
+  'other': 'Other',
+};
+
+/// Why stock was added by hand, outside a restock. Bought stock goes
+/// through Restock, so it is not a reason here.
+const Map<String, String> kStockIncreaseReasons = {
+  'found': 'Found during a stock count',
+  'received_free': 'Received free (gift, sample)',
+  'correction': 'Stock count correction',
+  'other': 'Other',
+};
+
+/// Why stock was taken out by hand, outside a sale.
+const Map<String, String> kStockDecreaseReasons = {
+  'damaged': 'Damaged or rotten',
+  'lost': 'Lost or stolen',
+  'own_use': 'Used by the business',
+  'correction': 'Stock count correction',
   'other': 'Other',
 };
 

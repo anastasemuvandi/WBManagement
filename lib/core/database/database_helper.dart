@@ -5,6 +5,7 @@ import '../utils/formatters.dart';
 import '../models/product.dart';
 import '../models/sale.dart';
 import '../models/sale_item.dart';
+import '../models/stock_adjustment.dart';
 import '../models/stock_entry.dart';
 import '../models/stock_batch.dart';
 import '../models/expense.dart';
@@ -138,6 +139,7 @@ class DatabaseHelper {
     ''');
 
     await _createStockBatchesTable(db);
+    await _createStockAdjustmentsTable(db);
 
     await db.execute('''
       CREATE TABLE expenses (
@@ -442,6 +444,26 @@ class DatabaseHelper {
     if (oldVersion < 15) {
       await db.execute('ALTER TABLE payables ADD COLUMN creditor_phone TEXT');
     }
+    if (oldVersion < 16) {
+      await _createStockAdjustmentsTable(db);
+    }
+  }
+
+  Future<void> _createStockAdjustmentsTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE stock_adjustments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        product_id INTEGER NOT NULL,
+        product_name TEXT NOT NULL DEFAULT '',
+        batch_id INTEGER,
+        date TEXT NOT NULL,
+        quantity INTEGER NOT NULL,
+        unit_cost REAL NOT NULL,
+        reason TEXT NOT NULL,
+        note TEXT,
+        FOREIGN KEY (product_id) REFERENCES products(id)
+      )
+    ''');
   }
 
   Future<void> _createCustomersTable(Database db) async {
@@ -490,7 +512,8 @@ class DatabaseHelper {
   }
 
   /// Updates the product's details. Its quantity is left alone: stock only
-  /// changes through restocks and sales, which keep it in step with batches.
+  /// changes through restocks, sales and stock adjustments, which keep it in
+  /// step with batches.
   Future<int> updateProduct(Product product) async {
     final db = await database;
     return db.update(
@@ -696,6 +719,20 @@ class DatabaseHelper {
       orderBy: 'date DESC',
     );
     return rows.map(StockEntry.fromMap).toList();
+  }
+
+  // ─── Stock Adjustments ───────────────────────────────────────────────────────
+
+  /// Newest first.
+  Future<List<StockAdjustment>> getStockAdjustments({int? productId}) async {
+    final db = await database;
+    final rows = await db.query(
+      'stock_adjustments',
+      where: productId != null ? 'product_id = ?' : null,
+      whereArgs: productId != null ? [productId] : null,
+      orderBy: 'date DESC, id DESC',
+    );
+    return rows.map(StockAdjustment.fromMap).toList();
   }
 
   // ─── Expenses ────────────────────────────────────────────────────────────────
@@ -991,6 +1028,21 @@ class DatabaseHelper {
     return (result.first['cogs'] as num?)?.toDouble() ?? 0;
   }
 
+  /// The value of stock taken out by hand in the period (stolen, damaged,
+  /// used...), less the value of stock added by hand (found, received free).
+  /// Negative when more was added than taken out.
+  Future<double> getStockLossesForPeriod(DateTime from, DateTime to) async {
+    final db = await database;
+    final result = await db.rawQuery(
+      'SELECT -SUM(quantity * unit_cost) as loss FROM stock_adjustments '
+      'WHERE date >= ? AND date <= ?',
+      [from.toIso8601String(), to.toIso8601String()],
+    );
+    return (result.first['loss'] as num?)?.toDouble() ?? 0;
+  }
+
+  /// Per month: revenue, expenses, COGS, stock losses (see
+  /// [getStockLossesForPeriod]) and the profit they leave.
   Future<List<Map<String, dynamic>>> getMonthlyMetrics(int months) async {
     final db = await database;
     final cutoff = DateTime.now().subtract(Duration(days: months * 30));
@@ -1025,14 +1077,26 @@ class DatabaseHelper {
       ORDER BY month ASC
     ''', [cutoff.toIso8601String()]);
 
+    final lossRows = await db.rawQuery('''
+      SELECT strftime('%Y-%m', date) as month,
+             -SUM(quantity * unit_cost) as loss
+      FROM stock_adjustments
+      WHERE date >= ?
+      GROUP BY month
+    ''', [cutoff.toIso8601String()]);
+
     final expenseMap = {for (var r in expenseRows) r['month']: r};
     final cogsMap = {for (var r in cogsRows) r['month']: r};
+    final lossMap = {for (var r in lossRows) r['month']: r};
 
     final allMonths = <String>{};
     for (var r in salesRows) {
       allMonths.add(r['month'] as String);
     }
     for (var r in expenseRows) {
+      allMonths.add(r['month'] as String);
+    }
+    for (var r in lossRows) {
       allMonths.add(r['month'] as String);
     }
 
@@ -1048,6 +1112,7 @@ class DatabaseHelper {
       final revenue = (s['revenue'] as num?)?.toDouble() ?? 0;
       final expenses = (e?['total_expenses'] as num?)?.toDouble() ?? 0;
       final cogs = (c?['cogs'] as num?)?.toDouble() ?? 0;
+      final losses = (lossMap[month]?['loss'] as num?)?.toDouble() ?? 0;
       return {
         'month': month,
         'revenue': revenue,
@@ -1055,7 +1120,8 @@ class DatabaseHelper {
         'debt': (s['debt'] as num?)?.toDouble() ?? 0,
         'expenses': expenses,
         'cogs': cogs,
-        'profit': revenue - expenses - cogs,
+        'stock_losses': losses,
+        'profit': revenue - expenses - cogs - losses,
       };
     }).toList();
   }
@@ -1343,6 +1409,7 @@ class DatabaseHelper {
         'receivable_payments',
         'sale_items',
         'stock_entries',
+        'stock_adjustments',
         'stock_batches',
         'sales',
         'customers',

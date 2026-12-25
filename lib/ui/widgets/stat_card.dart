@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../core/utils/formatters.dart';
+import '../theme/app_theme.dart';
 
 class StatCard extends StatelessWidget {
   final String title;
@@ -132,6 +134,29 @@ class MiniStatCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The period's stock losses (stock stolen, damaged or used, less stock
+/// found), which count against profit. Shown as a gain when more stock was
+/// added by hand than taken out.
+class StockLossesCard extends StatelessWidget {
+  final double amount;
+
+  const StockLossesCard({super.key, required this.amount});
+
+  @override
+  Widget build(BuildContext context) {
+    final gain = amount < 0;
+    return StatCard(
+      title: gain ? 'Stock Gains' : 'Stock Losses',
+      value: formatCurrencyCompact(amount.abs()),
+      fullValue: formatCurrency(amount.abs()),
+      subtitle:
+          gain ? 'Stock found, added to profit' : 'Stolen, damaged or used',
+      icon: Icons.report_gmailerrorred_outlined,
+      color: gain ? AppTheme.successColor : AppTheme.errorColor,
     );
   }
 }

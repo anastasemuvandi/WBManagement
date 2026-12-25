@@ -29,7 +29,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
   List<Map<String, dynamic>> _monthlyData = [];
   List<Map<String, dynamic>> _topProducts = [];
   List<Map<String, dynamic>> _expensesByCategory = [];
-  double _revenue = 0, _expenses = 0, _cogs = 0, _profit = 0;
+  double _revenue = 0, _expenses = 0, _cogs = 0, _stockLosses = 0;
+  double _profit = 0;
   double _cashRev = 0, _debtRev = 0;
 
   final _db = DatabaseHelper();
@@ -134,6 +135,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       _db.getMonthlyMetrics(12),
       _db.getTopProducts(8),
       _db.getExpensesByCategory(r.start, r.end),
+      _db.getStockLossesForPeriod(r.start, r.end),
     ]);
 
     final totals = results[0] as Map<String, double>;
@@ -142,6 +144,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final monthly = results[3] as List<Map<String, dynamic>>;
     final top = results[4] as List<Map<String, dynamic>>;
     final cats = results[5] as List<Map<String, dynamic>>;
+    final lossTotal = results[6] as double;
 
     if (mounted && load == _loadCount) {
       setState(() {
@@ -150,7 +153,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
         _debtRev = totals['debt'] ?? 0;
         _expenses = expTotal;
         _cogs = cogsTotal;
-        _profit = _revenue - _expenses - _cogs;
+        _stockLosses = lossTotal;
+        _profit = _revenue - _expenses - _cogs - _stockLosses;
         _monthlyData = monthly;
         _topProducts = top;
         _expensesByCategory = cats;
@@ -281,6 +285,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
                       ),
                     ],
                   ),
+                  if (_stockLosses.abs() >= 0.005) ...[
+                    const SizedBox(height: 8),
+                    StockLossesCard(amount: _stockLosses),
+                  ],
                   const SizedBox(height: 8),
                   Row(
                     children: [
@@ -326,7 +334,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         _Legend(color: AppTheme.secondaryColor, label: 'Revenue'),
                         SizedBox(width: 16),
                         _Legend(
-                            color: AppTheme.primaryColor, label: 'Expenses+COGS'),
+                            color: AppTheme.primaryColor, label: 'All costs'),
                         SizedBox(width: 16),
                         _Legend(
                             color: AppTheme.cashColor, label: 'Profit'),
@@ -454,6 +462,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
     );
   }
 
+  /// A month's expenses, COGS and stock losses together.
+  static double _costs(Map<String, dynamic> month) =>
+      (month['expenses'] as num).toDouble() +
+      (month['cogs'] as num).toDouble() +
+      ((month['stock_losses'] as num?)?.toDouble() ?? 0);
+
   Widget _buildRevenueChart() {
     if (_monthlyData.isEmpty) return const SizedBox.shrink();
 
@@ -463,7 +477,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       (m, d) => [
         m,
         (d['revenue'] as num).toDouble(),
-        (d['expenses'] as num).toDouble() + (d['cogs'] as num).toDouble(),
+        _costs(d),
       ].reduce((a, b) => a > b ? a : b),
     );
 
@@ -545,16 +559,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
               color: AppTheme.secondaryColor.withValues(alpha: 0.06),
             ),
           ),
-          // Expenses + COGS
+          // Expenses + COGS + stock losses
           LineChartBarData(
             spots: data
                 .asMap()
                 .entries
-                .map((e) => FlSpot(
-                      e.key.toDouble(),
-                      (e.value['expenses'] as num).toDouble() +
-                          (e.value['cogs'] as num).toDouble(),
-                    ))
+                .map((e) => FlSpot(e.key.toDouble(), _costs(e.value)))
                 .toList(),
             isCurved: true,
             color: AppTheme.primaryColor,

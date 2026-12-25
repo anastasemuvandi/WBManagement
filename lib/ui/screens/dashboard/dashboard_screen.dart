@@ -144,6 +144,10 @@ class DashboardScreen extends StatelessWidget {
                     ),
                   ],
                 ),
+                if (m.monthStockLosses.abs() >= 0.005) ...[
+                  const SizedBox(height: 8),
+                  StockLossesCard(amount: m.monthStockLosses),
+                ],
                 const SizedBox(height: 16),
 
                 // Financial position

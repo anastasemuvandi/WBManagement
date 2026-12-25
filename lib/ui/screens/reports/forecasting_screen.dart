@@ -38,6 +38,7 @@ class _ForecastingScreenState extends State<ForecastingScreen> {
                 revenue: (m['revenue'] as num).toDouble(),
                 expenses: (m['expenses'] as num).toDouble(),
                 cogs: (m['cogs'] as num).toDouble(),
+                stockLosses: (m['stock_losses'] as num).toDouble(),
                 profit: (m['profit'] as num).toDouble(),
               ))
           .toList();
