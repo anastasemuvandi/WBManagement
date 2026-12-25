@@ -100,7 +100,7 @@ void main() {
     final variant = await restockVariant(products, plank);
 
     expect(products.products, hasLength(2));
-    expect(variant.name, 'Pine Plank (buy 6,000 RWF)');
+    expect(variant.name, 'PINE PLANK (BUY 6,000 RWF)');
     expect((variant.variantOf, variant.quantityInPieces), (plank.id, 4));
     expect((variant.defaultPurchasePrice, variant.defaultSellingPrice),
         (6000.0, 8500.0));
@@ -255,7 +255,7 @@ void main() {
     await products.updateProduct(plank.copyWith(name: 'Pine Plank 4x8'));
     await products.load();
 
-    expect(products.products.single.name, 'Pine Plank 4x8');
+    expect(products.products.single.name, 'PINE PLANK 4X8');
     expect(products.products.single.quantityInPieces, 14);
   });
 
@@ -449,7 +449,7 @@ void main() {
 
       // Both spellings of the name are the same customer.
       final customers = await DatabaseHelper().getCustomers();
-      expect(customers.map((c) => c.name), ['Jean Uwimana']);
+      expect(customers.map((c) => c.name), ['JEAN UWIMANA']);
       expect(paid.customerId, customers.single.id);
       expect(owed.customerId, customers.single.id);
     });

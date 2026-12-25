@@ -447,6 +447,26 @@ class DatabaseHelper {
     if (oldVersion < 16) {
       await _createStockAdjustmentsTable(db);
     }
+    if (oldVersion < 17) {
+      // Names are kept in capitals; those saved before are capitalized.
+      for (final (table, column) in [
+        ('products', 'name'),
+        ('sales', 'customer_name'),
+        ('sale_items', 'product_name'),
+        ('stock_entries', 'product_name'),
+        ('stock_adjustments', 'product_name'),
+        ('customers', 'name'),
+        ('receivables', 'debtor_name'),
+        ('payables', 'creditor_name'),
+        ('assets', 'name'),
+      ]) {
+        // Skip a column the table lacks rather than fail to open.
+        final columns = await db.rawQuery('PRAGMA table_info($table)');
+        if (!columns.any((c) => c['name'] == column)) continue;
+        await db.execute('UPDATE $table SET $column = UPPER($column) '
+            'WHERE $column IS NOT NULL');
+      }
+    }
   }
 
   Future<void> _createStockAdjustmentsTable(Database db) async {

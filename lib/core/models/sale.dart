@@ -97,7 +97,8 @@ class Sale {
         if (id != null) 'id': id,
         'date': date.toIso8601String(),
         'customer_id': customerId,
-        'customer_name': customerName,
+        // Names are kept in capitals.
+        'customer_name': customerName?.toUpperCase(),
         'customer_phone': customerPhone,
         'payment_type': paymentType,
         'total_amount': totalAmount,

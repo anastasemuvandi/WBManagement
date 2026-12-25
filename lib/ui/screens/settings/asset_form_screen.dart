@@ -136,10 +136,11 @@ class _AssetFormScreenState extends State<AssetFormScreen> {
           children: [
             TextFormField(
               controller: _nameCtrl,
-              textCapitalization: TextCapitalization.words,
+              textCapitalization: TextCapitalization.characters,
+              inputFormatters: [UpperCaseTextFormatter()],
               decoration: const InputDecoration(
                 labelText: 'Asset Name *',
-                hintText: 'e.g. Toyota HiAce Truck',
+                hintText: 'e.g. TOYOTA HIACE TRUCK',
                 prefixIcon: Icon(Icons.business_outlined),
               ),
               validator: (v) =>

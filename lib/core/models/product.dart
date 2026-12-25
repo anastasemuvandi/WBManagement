@@ -66,7 +66,8 @@ class Product {
 
   Map<String, dynamic> toMap() => {
         if (id != null) 'id': id,
-        'name': name,
+        // Names are kept in capitals.
+        'name': name.toUpperCase(),
         'description': description,
         'default_purchase_price': defaultPurchasePrice,
         'default_selling_price': defaultSellingPrice,

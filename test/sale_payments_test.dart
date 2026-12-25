@@ -144,7 +144,7 @@ void main() {
         debt: 20000, cash: 6000, momo: 4000, name: 'Jean', phone: '0788');
 
     final receivable = (await DatabaseHelper().getReceivableBySaleId(id!))!;
-    expect(receivable.debtorName, 'Jean');
+    expect(receivable.debtorName, 'JEAN');
     expect(receivable.originalAmount, 20000);
     expect(receivable.balance, 20000);
     expect(await balancesByType(), {'cash': 6000.0, 'momo': 4000.0});
@@ -164,7 +164,7 @@ void main() {
 
     final customers = await DatabaseHelper().getCustomers();
     expect(customers.map((c) => (c.name, c.phone)),
-        unorderedEquals([('Jean', '0788'), ('Jean', '0722')]));
+        unorderedEquals([('JEAN', '0788'), ('JEAN', '0722')]));
     final sales = await DatabaseHelper().getSales();
     expect(sales.map((s) => s.customerId).toSet().length, 2);
   });
@@ -617,7 +617,7 @@ void main() {
           momoAmount: momo,
         );
 
-    Product beam() => products.products.firstWhere((p) => p.name == 'Oak Beam');
+    Product beam() => products.products.firstWhere((p) => p.name == 'OAK BEAM');
 
     test('touch no account by default', () async {
       expect(await addBeam(), isTrue);
@@ -655,7 +655,7 @@ void main() {
       expect(await addBeam(fromAccounts: true, momo: 30001), isFalse);
 
       await products.load();
-      expect(products.products.where((p) => p.name == 'Oak Beam'), isEmpty);
+      expect(products.products.where((p) => p.name == 'OAK BEAM'), isEmpty);
       expect(await moved(), isEmpty);
     });
   });

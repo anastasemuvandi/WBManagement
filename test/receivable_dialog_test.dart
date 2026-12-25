@@ -157,7 +157,7 @@ void main() {
     expect(receivables.receivables.single.debtorPhone, '0722000111');
     final parties =
         await tester.runAsync(() => DatabaseHelper().getKnownParties());
-    expect(parties!.single, (name: 'Uwase Ltd', phone: '0722000111'));
+    expect(parties!.single, (name: 'UWASE LTD', phone: '0722000111'));
     await tester.pump(const Duration(seconds: 5));
   });
 }

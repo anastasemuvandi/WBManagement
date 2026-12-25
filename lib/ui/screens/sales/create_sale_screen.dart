@@ -462,7 +462,8 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
                         : 'Customer Name (optional)',
                     prefixIcon: const Icon(Icons.person_outline),
                   ),
-                  textCapitalization: TextCapitalization.words,
+                  textCapitalization: TextCapitalization.characters,
+                  inputFormatters: [UpperCaseTextFormatter()],
                   onChanged: (v) => setState(() {
                     if (_selectedCustomer != null &&
                         v.trim() != _selectedCustomer!.name) {

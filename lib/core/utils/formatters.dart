@@ -31,6 +31,14 @@ double? parseAmount(String? text) =>
 
 /// Groups the digits of an amount with commas as the user types, keeping
 /// up to [decimals] digits after the decimal point.
+/// Turns typed letters into capitals, the way names are saved.
+class UpperCaseTextFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+          TextEditingValue oldValue, TextEditingValue newValue) =>
+      newValue.copyWith(text: newValue.text.toUpperCase());
+}
+
 class ThousandsSeparatorInputFormatter extends TextInputFormatter {
   final int decimals;
   ThousandsSeparatorInputFormatter({this.decimals = 2});

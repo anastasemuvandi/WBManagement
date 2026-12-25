@@ -153,7 +153,7 @@ class ProductProvider extends ChangeNotifier {
   String variantName(Product product, double purchasePrice) {
     final root =
         _products.firstWhereOrNull((p) => p.id == product.rootId) ?? product;
-    return '${root.name} (buy ${formatCurrency(purchasePrice)})';
+    return '${root.name} (buy ${formatCurrency(purchasePrice)})'.toUpperCase();
   }
 
   /// Restocks [productId]. Stock at another purchase price than the

@@ -33,7 +33,8 @@ class Customer {
 
   Map<String, dynamic> toMap() => {
         if (id != null) 'id': id,
-        'name': name,
+        // Names are kept in capitals.
+        'name': name.toUpperCase(),
         'phone': phone,
         'created_at': createdAt.toIso8601String(),
       };

@@ -141,10 +141,11 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
               controller: _nameCtrl,
               decoration: const InputDecoration(
                 labelText: 'Product Name *',
-                hintText: 'e.g. Pine Plank 4×8',
+                hintText: 'e.g. PINE PLANK 4×8',
                 prefixIcon: Icon(Icons.carpenter_outlined),
               ),
-              textCapitalization: TextCapitalization.words,
+              textCapitalization: TextCapitalization.characters,
+              inputFormatters: [UpperCaseTextFormatter()],
               validator: (v) =>
                   v == null || v.trim().isEmpty ? 'Name is required' : null,
             ),

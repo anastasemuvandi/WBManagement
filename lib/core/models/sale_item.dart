@@ -62,7 +62,8 @@ class SaleItem {
         if (id != null) 'id': id,
         'sale_id': saleId,
         'product_id': productId,
-        'product_name': productName,
+        // Names are kept in capitals.
+        'product_name': productName.toUpperCase(),
         'quantity': quantity,
         'unit_price': unitPrice,
         'line_total': lineTotal,

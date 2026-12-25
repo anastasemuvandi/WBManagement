@@ -52,7 +52,8 @@ class StockAdjustment {
   Map<String, dynamic> toMap() => {
         if (id != null) 'id': id,
         'product_id': productId,
-        'product_name': productName,
+        // Names are kept in capitals.
+        'product_name': productName.toUpperCase(),
         'batch_id': batchId,
         'date': date.toIso8601String(),
         'quantity': quantity,

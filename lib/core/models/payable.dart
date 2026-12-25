@@ -74,7 +74,8 @@ class Payable {
 
   Map<String, dynamic> toMap() => {
         if (id != null) 'id': id,
-        'creditor_name': creditorName,
+        // Names are kept in capitals.
+        'creditor_name': creditorName.toUpperCase(),
         'creditor_phone': creditorPhone,
         'description': description,
         'reason': reason,

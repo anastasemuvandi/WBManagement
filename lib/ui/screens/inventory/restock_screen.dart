@@ -343,7 +343,8 @@ class _RestockScreenState extends State<RestockScreen> {
                     labelText: 'New Product Name *',
                     prefixIcon: Icon(Icons.add_box_outlined),
                   ),
-                  textCapitalization: TextCapitalization.words,
+                  textCapitalization: TextCapitalization.characters,
+                  inputFormatters: [UpperCaseTextFormatter()],
                   onChanged: (_) => _newNameEdited = true,
                   validator: (v) {
                     final name = (v ?? '').trim().toLowerCase();

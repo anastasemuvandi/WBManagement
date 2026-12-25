@@ -2,7 +2,7 @@ const String kCurrencySymbol = 'RWF';
 const String kCurrencyCode = 'RWF';
 const String kAppName = 'TimberB Management';
 const String kDbName = 'wb_management.db';
-const int kDbVersion = 16;
+const int kDbVersion = 17;
 
 const List<String> kExpenseCategories = [
   'Rent',

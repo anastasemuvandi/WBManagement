@@ -92,7 +92,8 @@ class Receivable {
   Map<String, dynamic> toMap() => {
         if (id != null) 'id': id,
         'sale_id': saleId,
-        'debtor_name': debtorName,
+        // Names are kept in capitals.
+        'debtor_name': debtorName.toUpperCase(),
         'debtor_phone': debtorPhone,
         'original_amount': originalAmount,
         'amount_paid': amountPaid,

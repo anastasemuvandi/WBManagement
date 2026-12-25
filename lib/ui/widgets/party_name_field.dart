@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/database/database_helper.dart' show Party;
+import '../../core/utils/formatters.dart' show UpperCaseTextFormatter;
 
 /// A name typed in or picked from [parties], the people and companies
 /// already in the app, each shown with their phone, so the same one is not
@@ -89,7 +90,8 @@ class PartyNameField extends StatelessWidget {
                   ? null
                   : const Icon(Icons.arrow_drop_down),
             ),
-            textCapitalization: TextCapitalization.words,
+            textCapitalization: TextCapitalization.characters,
+            inputFormatters: [UpperCaseTextFormatter()],
             onChanged: (_) => onChanged(),
             validator: (v) =>
                 v == null || v.trim().isEmpty ? missingText : null,

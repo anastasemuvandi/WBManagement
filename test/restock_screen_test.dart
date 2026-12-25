@@ -99,7 +99,7 @@ void main() {
     await tester.enterText(field('Quantity (pcs) *'), '5');
     await tester.pump();
     expect(
-        find.text('Same purchase price: adds to Pine Plank.'), findsOneWidget);
+        find.text('Same purchase price: adds to PINE PLANK.'), findsOneWidget);
     expect(field('New Product Name *'), findsNothing);
     await record(tester);
 
@@ -116,13 +116,13 @@ void main() {
     await tester.enterText(field('Purchase Price *'), '6000');
     await tester.pump();
     expect(field('New Product Name *'), findsOneWidget);
-    expect(find.text('Pine Plank (buy 6,000 RWF)'), findsOneWidget);
+    expect(find.text('PINE PLANK (BUY 6,000 RWF)'), findsOneWidget);
 
     await tester.enterText(field('New Product Name *'), 'Pine Plank (new)');
     await record(tester);
 
     expect(products.products.map((p) => (p.name, p.quantityInPieces)),
-        unorderedEquals([('Pine Plank', 10), ('Pine Plank (new)', 4)]));
+        unorderedEquals([('PINE PLANK', 10), ('PINE PLANK (NEW)', 4)]));
   });
 
   testWidgets('a new selling price alone updates the product', (tester) async {
@@ -132,7 +132,7 @@ void main() {
     await tester.enterText(field('Selling Price *'), '9000');
     await tester.pump();
     expect(
-        find.text('Same purchase price: adds to Pine Plank. '
+        find.text('Same purchase price: adds to PINE PLANK. '
             'Its selling price becomes 9,000 RWF.'),
         findsOneWidget);
     expect(field('New Product Name *'), findsNothing);

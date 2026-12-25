@@ -87,7 +87,8 @@ class StockEntry {
   Map<String, dynamic> toMap() => {
         if (id != null) 'id': id,
         'product_id': productId,
-        'product_name': productName,
+        // Names are kept in capitals.
+        'product_name': productName.toUpperCase(),
         'date': date.toIso8601String(),
         'quantity': quantity,
         'purchase_price': purchasePrice,

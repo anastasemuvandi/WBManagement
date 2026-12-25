@@ -106,7 +106,8 @@ class Asset {
 
   Map<String, dynamic> toMap() => {
         if (id != null) 'id': id,
-        'name': name,
+        // Names are kept in capitals.
+        'name': name.toUpperCase(),
         'category': category,
         'purchase_date': purchaseDate.toIso8601String(),
         'purchase_cost': purchaseCost,
