@@ -14,6 +14,7 @@ import '../models/receivable_payment.dart';
 import '../models/payable.dart';
 import '../models/payable_payment.dart';
 import '../models/asset.dart';
+import '../models/business_standing.dart';
 import '../models/cash_account.dart';
 import '../models/cash_transaction.dart';
 import '../models/customer.dart';
@@ -1207,6 +1208,150 @@ class DatabaseHelper {
   Future<double> getTotalAssetValue() async {
     final assets = await getAssets();
     return assets.fold<double>(0, (sum, a) => sum + a.value);
+  }
+
+  /// What the business had and owed just before [moment], worked out by
+  /// undoing, from today's balances, everything dated since. Entries dated
+  /// back count from their date. A product or account deleted since is left
+  /// out, as its records went with it.
+  Future<BusinessStanding> getStandingBefore(DateTime moment) async {
+    final db = await database;
+    final at = moment.toIso8601String();
+    // One transaction, so nothing is recorded between the queries.
+    return db.transaction((txn) async {
+      double number(Object? v) => (v as num?)?.toDouble() ?? 0;
+
+      // An account opened later had nothing yet, whatever it opened with,
+      // except for what was dated back into it.
+      final accountRows = await txn.rawQuery('''
+        SELECT a.*,
+          (SELECT COUNT(*) FROM cash_transactions t
+           WHERE t.account_id = a.id AND t.date < ?1) AS earlier,
+          COALESCE((SELECT SUM(CASE WHEN t.type = 'deposit'
+              THEN t.amount ELSE -t.amount END)
+           FROM cash_transactions t
+           WHERE t.account_id = a.id AND t.date < ?1), 0) AS moved_before,
+          COALESCE((SELECT SUM(CASE WHEN t.type = 'deposit'
+              THEN t.amount ELSE -t.amount END)
+           FROM cash_transactions t
+           WHERE t.account_id = a.id AND t.date >= ?1), 0) AS moved_since
+        FROM cash_accounts a ORDER BY a.created_at ASC
+      ''', [at]);
+      final accounts = <CashAccount>[];
+      for (final r in accountRows) {
+        final account = CashAccount.fromMap(r);
+        final existed = account.createdAt.isBefore(moment);
+        if (!existed && r['earlier'] == 0) continue;
+        accounts.add(account.copyWith(
+          balance: existed
+              ? account.balance - number(r['moved_since'])
+              : number(r['moved_before']),
+        ));
+      }
+
+      final stockRows = await txn.rawQuery('''
+        SELECT p.status,
+          p.quantity_in_pieces
+          + COALESCE((SELECT SUM(si.quantity) FROM sale_items si
+              JOIN sales s ON s.id = si.sale_id
+              WHERE si.product_id = p.id AND s.date >= ?1), 0)
+          - COALESCE((SELECT SUM(e.quantity) FROM stock_entries e
+              WHERE e.product_id = p.id AND e.date >= ?1), 0)
+          - COALESCE((SELECT SUM(j.quantity) FROM stock_adjustments j
+              WHERE j.product_id = p.id AND j.date >= ?1), 0) AS pieces,
+          COALESCE((SELECT SUM(b.quantity * b.purchase_price)
+              FROM stock_batches b WHERE b.product_id = p.id), 0)
+          + COALESCE((SELECT SUM(si.quantity
+                * COALESCE(si.unit_cost, p.default_purchase_price))
+              FROM sale_items si JOIN sales s ON s.id = si.sale_id
+              WHERE si.product_id = p.id AND s.date >= ?1), 0)
+          - COALESCE((SELECT SUM(e.total_cost) FROM stock_entries e
+              WHERE e.product_id = p.id AND e.date >= ?1), 0)
+          - COALESCE((SELECT SUM(j.quantity * j.unit_cost)
+              FROM stock_adjustments j
+              WHERE j.product_id = p.id AND j.date >= ?1), 0) AS value
+        FROM products p
+      ''', [at]);
+      var stockValue = 0.0;
+      var pieces = 0, productCount = 0;
+      for (final r in stockRows) {
+        stockValue += number(r['value']);
+        final n = (r['pieces'] as num).toInt();
+        if (r['status'] != 'active' || n == 0) continue;
+        pieces += n;
+        productCount++;
+      }
+
+      final receivableRows = await txn.rawQuery('''
+        SELECT r.category, r.balance + COALESCE((
+            SELECT SUM(rp.amount) FROM receivable_payments rp
+            WHERE rp.receivable_id = r.id AND rp.date >= ?1), 0) AS owed
+        FROM receivables r WHERE r.date < ?1
+      ''', [at]);
+      var saleDebts = 0.0, otherDebts = 0.0, investments = 0.0;
+      var investmentCount = 0;
+      for (final r in receivableRows) {
+        final owed = number(r['owed']);
+        if (owed < 0.005) continue;
+        switch (r['category']) {
+          case 'sale':
+            saleDebts += owed;
+          case 'investment':
+            investments += owed;
+            investmentCount++;
+          default:
+            otherDebts += owed;
+        }
+      }
+
+      final payableRows = await txn.rawQuery('''
+        SELECT p.balance + COALESCE((
+            SELECT SUM(pp.amount) FROM payable_payments pp
+            WHERE pp.payable_id = p.id AND pp.date >= ?1), 0) AS owed
+        FROM payables p WHERE p.date_incurred < ?1
+      ''', [at]);
+      final owedOut =
+          payableRows.map((r) => number(r['owed'])).where((v) => v >= 0.005);
+
+      // Only money received for an asset says when it was sold.
+      final assetRows = await txn.rawQuery('''
+        SELECT a.*, (SELECT MIN(t.date) FROM cash_transactions t
+            WHERE t.asset_id = a.id AND t.type = 'deposit') AS sold_on
+        FROM assets a WHERE a.purchase_date < ?1
+      ''', [at]);
+      var assetValue = 0.0;
+      var assetCount = 0, undated = 0;
+      for (final r in assetRows) {
+        final asset = Asset.fromMap(r);
+        if (!asset.isActive) {
+          final soldOn = r['sold_on'] as String?;
+          if (soldOn == null) undated++;
+          if (soldOn == null || soldOn.compareTo(at) < 0) continue;
+        }
+        assetCount++;
+        // Selling replaced the value entered by hand with the sale's, so
+        // what it cost stands in for it.
+        assetValue += asset.isActive || asset.hasDepreciation
+            ? asset.computeDepreciatedValue(moment)
+            : asset.purchaseCost;
+      }
+
+      return BusinessStanding(
+        accounts: accounts,
+        stockValue: stockValue,
+        stockPieces: pieces,
+        productCount: productCount,
+        saleDebts: saleDebts,
+        otherDebts: otherDebts,
+        investments: investments,
+        investmentCount: investmentCount,
+        assetValue: assetValue,
+        assetCount: assetCount,
+        undatedAssetCount: undated,
+        payables: owedOut.fold(0.0, (sum, v) => sum + v),
+        payableCount: owedOut.length,
+      );
+    });
   }
 
   Future<List<Map<String, dynamic>>> getExpensesByCategory(

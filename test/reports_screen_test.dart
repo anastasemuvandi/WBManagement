@@ -67,4 +67,42 @@ void main() {
 
     expect(find.text(formatCurrencyCompact(19500)), findsWidgets);
   });
+
+  testWidgets('steps back and forward through months', (tester) async {
+    tester.view.physicalSize = const Size(1600, 2400);
+    addTearDown(tester.view.reset);
+    final dashboard = DashboardProvider();
+    await tester.runAsync(() async {
+      await DatabaseHelper().clearAllData();
+      final now = DateTime.now();
+      final db = await DatabaseHelper().database;
+      // Mid last month, so it is in last month's report only.
+      await db.insert(
+          'expenses',
+          Expense(
+            date: DateTime(now.year, now.month - 1, 15),
+            category: 'Rent',
+            type: 'operating',
+            amount: 23000,
+          ).toMap());
+    });
+
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+      value: dashboard,
+      child: const MaterialApp(home: ReportsScreen()),
+    ));
+    await settle(tester);
+    expect(find.text(formatCurrencyCompact(23000)), findsNothing);
+    // Nothing after the current month.
+    final next = find.widgetWithIcon(IconButton, Icons.chevron_right);
+    expect(tester.widget<IconButton>(next).onPressed, isNull);
+
+    await tester.tap(find.widgetWithIcon(IconButton, Icons.chevron_left));
+    await settle(tester);
+    expect(find.text(formatCurrencyCompact(23000)), findsWidgets);
+
+    await tester.tap(next);
+    await settle(tester);
+    expect(find.text(formatCurrencyCompact(23000)), findsNothing);
+  });
 }

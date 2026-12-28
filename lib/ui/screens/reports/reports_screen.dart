@@ -5,14 +5,14 @@ import 'package:provider/provider.dart';
 import '../../../core/database/database_helper.dart';
 import '../../../core/providers/dashboard_provider.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/utils/report_period.dart';
 import '../../../ui/theme/app_theme.dart';
+import '../../widgets/period_bar.dart';
 import '../../widgets/section_header.dart';
 import '../../widgets/stat_card.dart';
 import 'forecasting_screen.dart';
 
 final _shortMonth = DateFormat('MMM');
-
-enum _Period { daily, weekly, monthly, yearly, custom }
 
 class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key});
@@ -22,9 +22,7 @@ class ReportsScreen extends StatefulWidget {
 }
 
 class _ReportsScreenState extends State<ReportsScreen> {
-  _Period _period = _Period.monthly;
-  // Chosen days for [_Period.custom], both ends included.
-  DateTimeRange? _customRange;
+  PeriodSelection _selection = PeriodSelection.current(PeriodKind.monthly);
   bool _loading = false;
   List<Map<String, dynamic>> _monthlyData = [];
   List<Map<String, dynamic>> _topProducts = [];
@@ -59,75 +57,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
     if (!_dashboard.loading) _load();
   }
 
-  DateTimeRange _range() {
-    final now = DateTime.now();
-    switch (_period) {
-      case _Period.daily:
-        final d = DateTime(now.year, now.month, now.day);
-        return DateTimeRange(start: d, end: d.add(const Duration(days: 1)));
-      case _Period.weekly:
-        final weekStart =
-            now.subtract(Duration(days: now.weekday - 1));
-        final d = DateTime(weekStart.year, weekStart.month, weekStart.day);
-        return DateTimeRange(start: d, end: d.add(const Duration(days: 7)));
-      case _Period.monthly:
-        return DateTimeRange(
-          start: DateTime(now.year, now.month, 1),
-          end: DateTime(now.year, now.month + 1, 1),
-        );
-      case _Period.yearly:
-        return DateTimeRange(
-          start: DateTime(now.year, 1, 1),
-          end: DateTime(now.year + 1, 1, 1),
-        );
-      case _Period.custom:
-        final c = _customRange!;
-        final start = DateTime(c.start.year, c.start.month, c.start.day);
-        final last = DateTime(c.end.year, c.end.month, c.end.day);
-        return DateTimeRange(
-            start: start, end: DateTime(last.year, last.month, last.day + 1));
-    }
-  }
-
-  void _select(_Period p) {
-    setState(() => _period = p);
-    _load();
-  }
-
-  Future<void> _pickCustomRange() async {
-    final now = DateTime.now();
-    final picked = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(now.year, now.month, now.day),
-      initialDateRange: _customRange ??
-          DateTimeRange(
-            start: DateTime(now.year, now.month, 1),
-            end: DateTime(now.year, now.month, now.day),
-          ),
-      helpText: 'Report period',
-      saveText: 'Apply',
-    );
-    if (picked == null || !mounted) return;
-    _customRange = picked;
-    _select(_Period.custom);
-  }
-
-  String get _customLabel {
-    final c = _customRange;
-    if (_period != _Period.custom || c == null) return 'Custom';
-    if (c.start.year == c.end.year &&
-        c.start.month == c.end.month &&
-        c.start.day == c.end.day) {
-      return formatDate(c.start);
-    }
-    return '${formatDate(c.start)} – ${formatDate(c.end)}';
-  }
-
   Future<void> _load() async {
     final load = ++_loadCount;
     setState(() => _loading = true);
-    final r = _range();
+    final r = _selection.range;
     final results = await Future.wait([
       _db.getSalesTotalsForPeriod(r.start, r.end),
       _db.getExpensesTotalForPeriod(r.start, r.end),
@@ -175,57 +108,16 @@ class _ReportsScreenState extends State<ReportsScreen> {
               MaterialPageRoute(builder: (_) => const ForecastingScreen()),
             ),
             icon: const Icon(Icons.auto_graph, color: Colors.white),
-            label: const Text('Forecast',
-                style: TextStyle(color: Colors.white)),
+            label:
+                const Text('Forecast', style: TextStyle(color: Colors.white)),
           ),
         ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(48),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  _PeriodChip(
-                    label: 'Today',
-                    value: _Period.daily,
-                    current: _period,
-                    onTap: _select,
-                  ),
-                  const SizedBox(width: 8),
-                  _PeriodChip(
-                    label: 'This Week',
-                    value: _Period.weekly,
-                    current: _period,
-                    onTap: _select,
-                  ),
-                  const SizedBox(width: 8),
-                  _PeriodChip(
-                    label: 'This Month',
-                    value: _Period.monthly,
-                    current: _period,
-                    onTap: _select,
-                  ),
-                  const SizedBox(width: 8),
-                  _PeriodChip(
-                    label: 'This Year',
-                    value: _Period.yearly,
-                    current: _period,
-                    onTap: _select,
-                  ),
-                  const SizedBox(width: 8),
-                  _PeriodChip(
-                    label: _customLabel,
-                    icon: Icons.date_range,
-                    value: _Period.custom,
-                    current: _period,
-                    onTap: (_) => _pickCustomRange(),
-                  ),
-                ],
-              ),
-            ),
-          ),
+        bottom: PeriodBar(
+          selection: _selection,
+          onChanged: (selection) {
+            setState(() => _selection = selection);
+            _load();
+          },
         ),
       ),
       body: _loading
@@ -317,7 +209,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
                   // Revenue trend chart
                   if (_monthlyData.isNotEmpty) ...[
-                    const SectionHeader(title: 'MONTHLY TREND (LAST 12 MONTHS)'),
+                    const SectionHeader(
+                        title: 'MONTHLY TREND (LAST 12 MONTHS)'),
                     Card(
                       child: Padding(
                         padding: const EdgeInsets.all(16),
@@ -331,13 +224,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     const Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        _Legend(color: AppTheme.secondaryColor, label: 'Revenue'),
+                        _Legend(
+                            color: AppTheme.secondaryColor, label: 'Revenue'),
                         SizedBox(width: 16),
                         _Legend(
                             color: AppTheme.primaryColor, label: 'All costs'),
                         SizedBox(width: 16),
-                        _Legend(
-                            color: AppTheme.cashColor, label: 'Profit'),
+                        _Legend(color: AppTheme.cashColor, label: 'Profit'),
                       ],
                     ),
                     const SizedBox(height: 20),
@@ -348,14 +241,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     const SectionHeader(title: 'EXPENSE BREAKDOWN'),
                     Card(
                       child: Column(
-                        children: _expensesByCategory
-                            .asMap()
-                            .entries
-                            .map((entry) {
+                        children:
+                            _expensesByCategory.asMap().entries.map((entry) {
                           final i = entry.key;
                           final cat = entry.value;
-                          final total =
-                              (cat['total'] as num).toDouble();
+                          final total = (cat['total'] as num).toDouble();
                           final maxExpense =
                               (_expensesByCategory.first['total'] as num)
                                   .toDouble();
@@ -370,16 +260,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
                                       children: [
                                         Expanded(
                                             child: Text(
-                                                cat['category']
-                                                    as String,
+                                                cat['category'] as String,
                                                 style: const TextStyle(
                                                     fontWeight:
                                                         FontWeight.w500))),
                                         Text(
                                           formatCurrency(total),
                                           style: const TextStyle(
-                                              fontWeight:
-                                                  FontWeight.bold),
+                                              fontWeight: FontWeight.bold),
                                         ),
                                       ],
                                     ),
@@ -388,10 +276,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
                                       value: maxExpense > 0
                                           ? total / maxExpense
                                           : 0,
-                                      backgroundColor:
-                                          Colors.grey.shade100,
-                                      valueColor:
-                                          AlwaysStoppedAnimation<Color>(
+                                      backgroundColor: Colors.grey.shade100,
+                                      valueColor: AlwaysStoppedAnimation<Color>(
                                         Colors.primaries[
                                             i % Colors.primaries.length],
                                       ),
@@ -414,10 +300,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     const SectionHeader(title: 'TOP PRODUCTS (ALL TIME)'),
                     Card(
                       child: Column(
-                        children: _topProducts
-                            .asMap()
-                            .entries
-                            .map((entry) {
+                        children: _topProducts.asMap().entries.map((entry) {
                           final i = entry.key;
                           final p = entry.value;
                           return Column(
@@ -439,8 +322,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                                     '${p['total_qty']} pcs  ·  Profit: ${formatCurrencyCompact((p['total_profit'] as num).toDouble())}'),
                                 trailing: Text(
                                   formatCurrencyCompact(
-                                      (p['total_revenue'] as num)
-                                          .toDouble()),
+                                      (p['total_revenue'] as num).toDouble()),
                                   style: const TextStyle(
                                     fontWeight: FontWeight.bold,
                                     color: AppTheme.secondaryColor,
@@ -529,10 +411,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
               },
             ),
           ),
-          topTitles: const AxisTitles(
-              sideTitles: SideTitles(showTitles: false)),
-          rightTitles: const AxisTitles(
-              sideTitles: SideTitles(showTitles: false)),
+          topTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          rightTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
         ),
         borderData: FlBorderData(show: false),
         minX: 0,
@@ -589,60 +471,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
             dotData: const FlDotData(show: false),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _PeriodChip extends StatelessWidget {
-  final String label;
-  final IconData? icon;
-  final _Period value;
-  final _Period current;
-  final ValueChanged<_Period> onTap;
-
-  const _PeriodChip({
-    required this.label,
-    this.icon,
-    required this.value,
-    required this.current,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final selected = current == value;
-    return GestureDetector(
-      onTap: () => onTap(value),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: selected ? Colors.white : Colors.transparent,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: selected ? Colors.white : Colors.white54,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(icon,
-                  size: 14,
-                  color: selected ? AppTheme.primaryColor : Colors.white),
-              const SizedBox(width: 4),
-            ],
-            Text(
-              label,
-              style: TextStyle(
-                color: selected ? AppTheme.primaryColor : Colors.white,
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
