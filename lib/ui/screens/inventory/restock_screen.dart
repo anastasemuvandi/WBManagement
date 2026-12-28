@@ -94,6 +94,15 @@ class _RestockScreenState extends State<RestockScreen> {
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
+    // The form skips fields scrolled out of view, so check again here.
+    if (sellingPriceError(_sellPriceCtrl.text, _priceCtrl.text) != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text(
+                'The selling price cannot be less than the purchase price')),
+      );
+      return;
+    }
     if (_selectedProduct == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Select a product first')),
@@ -295,10 +304,10 @@ class _RestockScreenState extends State<RestockScreen> {
                     decoration: const InputDecoration(
                       labelText: 'Selling Price *',
                       suffixText: 'RWF',
+                      errorMaxLines: 2,
                     ),
                     onChanged: (_) => _onPriceChanged(),
-                    validator: (v) =>
-                        v == null || v.isEmpty ? 'Required' : null,
+                    validator: (v) => sellingPriceError(v, _priceCtrl.text),
                   ),
                 ),
               ],

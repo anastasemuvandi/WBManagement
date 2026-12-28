@@ -68,6 +68,15 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
+    // The form skips fields scrolled out of view, so check again here.
+    if (sellingPriceError(_sellPriceCtrl.text, _buyPriceCtrl.text) != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text(
+                'The selling price cannot be less than the purchase price')),
+      );
+      return;
+    }
     final advance = _payment
         .advanceIn(context.read<ReceivableProvider>().openSupplierAdvances);
     if (!_isEdit && _payment.cash(advance, _initialCost) < -0.005) {
@@ -204,10 +213,9 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                       suffixText: 'RWF',
                       // A restock at another selling price updates it.
                       helperText: _isEdit ? 'Restocks at another price update it' : null,
+                      errorMaxLines: 2,
                     ),
-                    validator: (v) => v == null || v.isEmpty
-                        ? 'Required'
-                        : null,
+                    validator: (v) => sellingPriceError(v, _buyPriceCtrl.text),
                   ),
                 ),
               ],

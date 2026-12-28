@@ -12,6 +12,7 @@ import 'package:timberb_management/core/providers/cash_account_provider.dart';
 import 'package:timberb_management/core/providers/dashboard_provider.dart';
 import 'package:timberb_management/core/providers/product_provider.dart';
 import 'package:timberb_management/core/providers/receivable_provider.dart';
+import 'package:timberb_management/ui/screens/inventory/product_form_screen.dart';
 import 'package:timberb_management/ui/screens/inventory/restock_screen.dart';
 
 /// Drives the Restock screen: the same purchase price adds to the product,
@@ -19,6 +20,7 @@ import 'package:timberb_management/ui/screens/inventory/restock_screen.dart';
 void main() {
   late Directory dir;
   late ProductProvider products;
+  late CashAccountProvider accounts;
 
   setUpAll(() async {
     sqfliteFfiInit();
@@ -42,6 +44,8 @@ void main() {
           type: 'cash',
           balance: 100000,
           createdAt: DateTime(2026)));
+      accounts = CashAccountProvider();
+      await accounts.load();
       products = ProductProvider();
       await products.addProduct(const Product(
         name: 'Pine Plank',
@@ -56,7 +60,7 @@ void main() {
       providers: [
         ChangeNotifierProvider.value(value: products),
         ChangeNotifierProvider(create: (_) => ReceivableProvider()),
-        ChangeNotifierProvider(create: (_) => CashAccountProvider()..load()),
+        ChangeNotifierProvider.value(value: accounts),
         ChangeNotifierProvider(create: (_) => DashboardProvider()),
       ],
       child: MaterialApp(
@@ -82,6 +86,8 @@ void main() {
   Future<void> record(WidgetTester tester) async {
     await tester.scrollUntilVisible(find.text('Record Restock'), 200,
         scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.text('Record Restock'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Record Restock'));
     for (var i = 0; i < 8; i++) {
       await tester.runAsync(
@@ -153,5 +159,64 @@ void main() {
 
     expect(find.text('A product already has this name'), findsOneWidget);
     expect(products.products, hasLength(1));
+  });
+
+  testWidgets('cannot sell for less than the purchase price', (tester) async {
+    await open(tester);
+
+    await tester.enterText(field('Quantity (pcs) *'), '4');
+    await tester.enterText(field('Selling Price *'), '4999');
+    await record(tester);
+    expect(find.text('Less than the purchase price'), findsOneWidget);
+    expect(products.products.single.quantityInPieces, 10);
+
+    // For the same price is fine.
+    await tester.enterText(field('Selling Price *'), '5000');
+    await record(tester);
+    expect(find.text('Record Restock'), findsNothing);
+    expect(products.products.single.quantityInPieces, 14);
+  });
+
+  testWidgets('nor when the prices are scrolled out of view', (tester) async {
+    await open(tester);
+    await tester.enterText(field('Quantity (pcs) *'), '4');
+    await tester.enterText(field('Selling Price *'), '4999');
+    tester.testTextInput.hide();
+    FocusManager.instance.primaryFocus?.unfocus();
+    tester.view.physicalSize = const Size(1200, 600);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -3000));
+    await tester.pumpAndSettle();
+    expect(find.text('Selling Price *', skipOffstage: false), findsNothing);
+    await tester.tap(find.text('Record Restock'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(
+        find.text('The selling price cannot be less than the purchase price'),
+        findsOneWidget);
+    expect(products.products.single.quantityInPieces, 10);
+  });
+
+  testWidgets('nor when adding or editing a product', (tester) async {
+    await open(tester);
+    for (final product in [null, products.products.single]) {
+      await tester.pumpWidget(MultiProvider(
+        key: UniqueKey(),
+        providers: [
+          ChangeNotifierProvider.value(value: products),
+          ChangeNotifierProvider(create: (_) => ReceivableProvider()),
+          ChangeNotifierProvider(create: (_) => CashAccountProvider()),
+        ],
+        child: MaterialApp(home: ProductFormScreen(product: product)),
+      ));
+      await tester.enterText(field('Product Name *'), 'Oak');
+      await tester.enterText(field('Purchase Price *'), '6000');
+      await tester.enterText(field('Selling Price *'), '5500');
+      await tester.tap(find.byType(ElevatedButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Less than the purchase price'), findsOneWidget);
+    }
+    expect(products.products.single.name, 'PINE PLANK');
   });
 }

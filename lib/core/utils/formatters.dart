@@ -29,6 +29,15 @@ String formatAmountInput(double amount) => _amountInputFmt.format(amount);
 double? parseAmount(String? text) =>
     text == null ? null : double.tryParse(text.replaceAll(',', '').trim());
 
+/// What is wrong with a typed selling price: missing, or less than the typed
+/// [purchase] price. Null when nothing is.
+String? sellingPriceError(String? selling, String? purchase) {
+  final sell = parseAmount(selling);
+  if (sell == null) return 'Required';
+  final buy = parseAmount(purchase);
+  return buy != null && sell < buy ? 'Less than the purchase price' : null;
+}
+
 /// Groups the digits of an amount with commas as the user types, keeping
 /// up to [decimals] digits after the decimal point.
 /// Turns typed letters into capitals, the way names are saved.
