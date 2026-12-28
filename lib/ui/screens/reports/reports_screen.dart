@@ -10,6 +10,7 @@ import '../../../ui/theme/app_theme.dart';
 import '../../widgets/period_bar.dart';
 import '../../widgets/section_header.dart';
 import '../../widgets/stat_card.dart';
+import '../compare/compare_screen.dart';
 import 'forecasting_screen.dart';
 
 final _shortMonth = DateFormat('MMM');
@@ -102,6 +103,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
       appBar: AppBar(
         title: const Text('Reports'),
         actions: [
+          CompareButton(
+              subject: CompareSubject.reports, selection: _selection),
           TextButton.icon(
             onPressed: () => Navigator.push(
               context,

@@ -11,6 +11,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../core/utils/report_period.dart';
 import '../../../ui/theme/app_theme.dart';
 import '../../widgets/period_bar.dart';
+import '../compare/compare_screen.dart';
 
 /// What the business has and owes at the end of the period chosen, or now
 /// while that period is still going on, and how that changed over it.
@@ -133,17 +134,22 @@ class _BusinessStandingScreenState extends State<BusinessStandingScreen> {
         past ? DateTime(end.year, end.month, end.day - 1) : DateTime.now();
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Business Standing'),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: Center(
-              child: Text(
-                'As of ${formatDate(asOf)}',
-                style: const TextStyle(fontSize: 12, color: Colors.white70),
-              ),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Business Standing'),
+            Text(
+              'As of ${formatDate(asOf)}',
+              style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.normal,
+                  color: Colors.white70),
             ),
-          ),
+          ],
+        ),
+        actions: [
+          CompareButton(
+              subject: CompareSubject.standing, selection: _selection),
         ],
         bottom: PeriodBar(selection: _selection, onChanged: _select),
       ),

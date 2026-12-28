@@ -1094,6 +1094,9 @@ class DatabaseHelper {
 
   // ─── Analytics ───────────────────────────────────────────────────────────────
 
+  // Periods include their start and exclude their end, so what is dated at
+  // midnight between two of them counts in the later one only.
+
   Future<Map<String, double>> getSalesTotalsForPeriod(
       DateTime from, DateTime to) async {
     final db = await database;
@@ -1103,7 +1106,7 @@ class DatabaseHelper {
         SUM(total_amount - debt_amount) as cash,
         SUM(debt_amount) as debt
       FROM sales
-      WHERE date >= ? AND date <= ?
+      WHERE date >= ? AND date < ?
     ''', [from.toIso8601String(), to.toIso8601String()]);
 
     final row = result.first;
@@ -1117,7 +1120,7 @@ class DatabaseHelper {
   Future<double> getExpensesTotalForPeriod(DateTime from, DateTime to) async {
     final db = await database;
     final result = await db.rawQuery(
-      'SELECT SUM(amount) as total FROM expenses WHERE date >= ? AND date <= ?',
+      'SELECT SUM(amount) as total FROM expenses WHERE date >= ? AND date < ?',
       [from.toIso8601String(), to.toIso8601String()],
     );
     return (result.first['total'] as num?)?.toDouble() ?? 0;
@@ -1131,7 +1134,7 @@ class DatabaseHelper {
       FROM sale_items si
       JOIN sales s ON s.id = si.sale_id
       JOIN products p ON p.id = si.product_id
-      WHERE s.date >= ? AND s.date <= ?
+      WHERE s.date >= ? AND s.date < ?
     ''', [from.toIso8601String(), to.toIso8601String()]);
     return (result.first['cogs'] as num?)?.toDouble() ?? 0;
   }
@@ -1143,7 +1146,7 @@ class DatabaseHelper {
     final db = await database;
     final result = await db.rawQuery(
       'SELECT -SUM(quantity * unit_cost) as loss FROM stock_adjustments '
-      'WHERE date >= ? AND date <= ?',
+      'WHERE date >= ? AND date < ?',
       [from.toIso8601String(), to.toIso8601String()],
     );
     return (result.first['loss'] as num?)?.toDouble() ?? 0;
@@ -1447,7 +1450,7 @@ class DatabaseHelper {
     return db.rawQuery('''
       SELECT category, SUM(amount) as total
       FROM expenses
-      WHERE date >= ? AND date <= ?
+      WHERE date >= ? AND date < ?
       GROUP BY category
       ORDER BY total DESC
     ''', [from.toIso8601String(), to.toIso8601String()]);
