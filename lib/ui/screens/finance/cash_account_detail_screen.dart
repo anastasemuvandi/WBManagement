@@ -4,10 +4,13 @@ import '../../../core/database/database_helper.dart' show failureText;
 import '../../../core/models/cash_account.dart';
 import '../../../core/models/cash_transaction.dart';
 import '../../../core/providers/cash_account_provider.dart';
+import '../../../core/providers/dashboard_provider.dart';
+import '../../../core/providers/expense_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
 import '../../widgets/confirmation_dialog.dart';
 import 'account_adjustment_dialog.dart';
+import 'account_transfer_dialog.dart';
 
 class CashAccountDetailScreen extends StatefulWidget {
   final int accountId;
@@ -55,7 +58,13 @@ class _CashAccountDetailScreenState extends State<CashAccountDetailScreen> {
     if (ok && mounted) _loadTransactions();
   }
 
+  Future<void> _transfer(CashAccount account) async {
+    final ok = await showAccountTransferDialog(context, from: account);
+    if (ok && mounted) _loadTransactions();
+  }
+
   Future<void> _deleteTransaction(CashTransaction tx) async {
+    if (tx.transferId != null) return _deleteTransfer(tx.transferId!);
     final confirmed = await showConfirmationDialog(
       context,
       title: 'Delete Transaction',
@@ -77,6 +86,31 @@ class _CashAccountDetailScreenState extends State<CashAccountDetailScreen> {
     } else {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(failureText(provider.error, 'Could not delete the transaction')),
+      ));
+    }
+  }
+
+  Future<void> _deleteTransfer(int transferId) async {
+    final confirmed = await showConfirmationDialog(
+      context,
+      title: 'Delete Transfer',
+      message: 'Remove the whole transfer? The money goes back to the account '
+          'it came from, and any fee is removed from the expenses.',
+      confirmLabel: 'Delete',
+      isDestructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    final provider = context.read<CashAccountProvider>();
+    final ok = await provider.deleteTransfer(transferId);
+    if (!mounted) return;
+    if (ok) {
+      context.read<ExpenseProvider>().load();
+      context.read<DashboardProvider>().load();
+      _loadTransactions();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content:
+            Text(failureText(provider.error, 'Could not delete the transfer')),
       ));
     }
   }
@@ -161,6 +195,17 @@ class _CashAccountDetailScreenState extends State<CashAccountDetailScreen> {
                   ),
                 ],
               ),
+              if (provider.accounts.length > 1) ...[
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () => _transfer(account),
+                    icon: const Icon(Icons.swap_horiz),
+                    label: const Text('Transfer to Another Account'),
+                  ),
+                ),
+              ],
               const SizedBox(height: 16),
               Text(
                 'TRANSACTION HISTORY',
@@ -199,9 +244,11 @@ class _CashAccountDetailScreenState extends State<CashAccountDetailScreen> {
                                   ? const Color(0xFFE8F5E9)
                                   : const Color(0xFFFFEBEE),
                               child: Icon(
-                                isDeposit
-                                    ? Icons.arrow_downward
-                                    : Icons.arrow_upward,
+                                tx.transferId != null && tx.expenseId == null
+                                    ? Icons.swap_horiz
+                                    : isDeposit
+                                        ? Icons.arrow_downward
+                                        : Icons.arrow_upward,
                                 color: isDeposit
                                     ? AppTheme.cashColor
                                     : AppTheme.debtColor,

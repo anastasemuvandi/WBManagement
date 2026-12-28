@@ -93,6 +93,9 @@ void main() {
     }
     await raw.execute(
         'ALTER TABLE cash_transactions DROP COLUMN family_expense_id');
+    for (final table in ['cash_transactions', 'expenses']) {
+      await raw.execute('ALTER TABLE $table DROP COLUMN transfer_id');
+    }
     await raw.execute('PRAGMA user_version = 16');
     await db.close();
 

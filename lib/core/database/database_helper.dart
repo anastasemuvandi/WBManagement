@@ -152,7 +152,8 @@ class DatabaseHelper {
         note TEXT,
         cash_amount REAL NOT NULL DEFAULT 0,
         momo_amount REAL NOT NULL DEFAULT 0,
-        bank_amount REAL NOT NULL DEFAULT 0
+        bank_amount REAL NOT NULL DEFAULT 0,
+        transfer_id INTEGER
       )
     ''');
 
@@ -261,6 +262,7 @@ class DatabaseHelper {
         expense_id INTEGER,
         asset_id INTEGER,
         family_expense_id INTEGER,
+        transfer_id INTEGER,
         FOREIGN KEY (account_id) REFERENCES cash_accounts(id)
       )
     ''');
@@ -494,6 +496,11 @@ class DatabaseHelper {
           WHERE family_expenses.id = family_refunds.expense_id
         )
       ''');
+    }
+    if (oldVersion < 20) {
+      for (final table in ['cash_transactions', 'expenses']) {
+        await db.execute('ALTER TABLE $table ADD COLUMN transfer_id INTEGER');
+      }
     }
   }
 
@@ -1598,6 +1605,27 @@ class DatabaseHelper {
       'UPDATE cash_accounts SET balance = balance + ? WHERE id = ?',
       [delta, accountId],
     );
+  }
+
+  /// Undoes a transfer between accounts: its money and any fee go back where
+  /// they came from, and the fee's expense is deleted. Withdrawals are undone
+  /// first, so an account that can cover the end result is not refused on
+  /// the way. Refuses when the account it went to no longer holds the money.
+  static Future<void> reverseTransfer(
+      DatabaseExecutor db, int transferId) async {
+    // An edited fee is only known by its expense.
+    const where = 'transfer_id = ? OR expense_id IN '
+        '(SELECT id FROM expenses WHERE transfer_id = ?)';
+    final args = [transferId, transferId];
+    final rows = await db.query('cash_transactions',
+        where: where, whereArgs: args, orderBy: "type = 'deposit'");
+    for (final tx in rows.map(CashTransaction.fromMap)) {
+      await changeBalance(
+          db, tx.accountId, tx.isDeposit ? -tx.amount : tx.amount);
+    }
+    await db.delete('cash_transactions', where: where, whereArgs: args);
+    await db.delete('expenses',
+        where: 'transfer_id = ?', whereArgs: [transferId]);
   }
 
   /// Undoes an expense's withdrawals, putting the money back into their

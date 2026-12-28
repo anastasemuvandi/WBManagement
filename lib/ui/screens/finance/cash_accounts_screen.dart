@@ -7,6 +7,7 @@ import '../../../ui/theme/app_theme.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/confirmation_dialog.dart';
 import 'account_adjustment_dialog.dart';
+import 'account_transfer_dialog.dart';
 import 'cash_account_detail_screen.dart';
 
 class CashAccountsScreen extends StatelessWidget {
@@ -42,6 +43,12 @@ class CashAccountsScreen extends StatelessWidget {
                               fontWeight: FontWeight.w600),
                         ),
                       ),
+                      if (accounts.length > 1)
+                        TextButton.icon(
+                          onPressed: () => showAccountTransferDialog(context),
+                          icon: const Icon(Icons.swap_horiz),
+                          label: const Text('Transfer'),
+                        ),
                     ],
                   ),
                 ),
@@ -74,6 +81,10 @@ class CashAccountsScreen extends StatelessWidget {
                               account: accounts[i], topUp: true),
                           onTopDown: () => showAccountAdjustmentDialog(context,
                               account: accounts[i], topUp: false),
+                          onTransfer: accounts.length > 1
+                              ? () => showAccountTransferDialog(context,
+                                  from: accounts[i])
+                              : null,
                           onDelete: () =>
                               _delete(context, accounts[i], provider),
                         ),
@@ -204,6 +215,8 @@ class _AccountTile extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onTopUp;
   final VoidCallback onTopDown;
+  // Null when there is no other account to transfer to.
+  final VoidCallback? onTransfer;
   final VoidCallback onDelete;
 
   const _AccountTile({
@@ -211,6 +224,7 @@ class _AccountTile extends StatelessWidget {
     required this.onTap,
     required this.onTopUp,
     required this.onTopDown,
+    required this.onTransfer,
     required this.onDelete,
   });
 
@@ -264,6 +278,9 @@ class _AccountTile extends StatelessWidget {
                   const PopupMenuItem(value: 'topup', child: Text('Top Up')),
                   const PopupMenuItem(
                       value: 'topdown', child: Text('Top Down')),
+                  if (onTransfer != null)
+                    const PopupMenuItem(
+                        value: 'transfer', child: Text('Transfer')),
                   const PopupMenuItem(
                       value: 'view', child: Text('View Transactions')),
                   const PopupMenuItem(
@@ -274,6 +291,7 @@ class _AccountTile extends StatelessWidget {
                 onSelected: (v) {
                   if (v == 'topup') onTopUp();
                   if (v == 'topdown') onTopDown();
+                  if (v == 'transfer') onTransfer?.call();
                   if (v == 'view') onTap();
                   if (v == 'delete') onDelete();
                 },

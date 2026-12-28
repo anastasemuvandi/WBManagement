@@ -25,6 +25,9 @@ class CashTransaction {
   final int? assetId;
   // Set on a family expense's payment and on its refunds.
   final int? familyExpenseId;
+  // Shared by the withdrawal, the deposit and the fee of a transfer between
+  // accounts: the id of its withdrawal.
+  final int? transferId;
 
   const CashTransaction({
     this.id,
@@ -43,6 +46,7 @@ class CashTransaction {
     this.expenseId,
     this.assetId,
     this.familyExpenseId,
+    this.transferId,
   });
 
   bool get isDeposit => type == 'deposit';
@@ -68,6 +72,7 @@ class CashTransaction {
     int? expenseId,
     int? assetId,
     int? familyExpenseId,
+    int? transferId,
   }) =>
       CashTransaction(
         id: id ?? this.id,
@@ -86,6 +91,7 @@ class CashTransaction {
         expenseId: expenseId ?? this.expenseId,
         assetId: assetId ?? this.assetId,
         familyExpenseId: familyExpenseId ?? this.familyExpenseId,
+        transferId: transferId ?? this.transferId,
       );
 
   factory CashTransaction.fromMap(Map<String, dynamic> map) => CashTransaction(
@@ -105,6 +111,7 @@ class CashTransaction {
         expenseId: map['expense_id'] as int?,
         assetId: map['asset_id'] as int?,
         familyExpenseId: map['family_expense_id'] as int?,
+        transferId: map['transfer_id'] as int?,
       );
 
   Map<String, dynamic> toMap() => {
@@ -124,5 +131,6 @@ class CashTransaction {
         'expense_id': expenseId,
         'asset_id': assetId,
         'family_expense_id': familyExpenseId,
+        'transfer_id': transferId,
       };
 }

@@ -210,6 +210,9 @@ void main() {
       'amount': 50,
       'date': DateTime(2026, 6, 16).toIso8601String(),
     });
+    for (final table in ['cash_transactions', 'expenses']) {
+      await raw.execute('ALTER TABLE $table DROP COLUMN transfer_id');
+    }
     await raw.execute('PRAGMA user_version = 18');
     await db.close();
 
