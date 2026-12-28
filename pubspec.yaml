@@ -1,7 +1,7 @@
 name: timberb_management
 description: Wood & Lumber Yard Business Management App
 publish_to: 'none'
-version: 1.2.6+9
+version: 1.2.7+10
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
