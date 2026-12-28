@@ -81,13 +81,24 @@ void main() {
         "INSERT INTO payables (creditor_name, original_amount, amount_paid, "
         "balance, status, date_incurred) VALUES (?, 5, 0, 5, 'open', ?)",
         ['Kigali Timber Ltd', now]);
+    // Versions 18 and 19 brought these.
+    for (final table in [
+      'budgets',
+      'refunds',
+      'expense_payments',
+      'expenses',
+      'categories'
+    ]) {
+      await raw.execute('DROP TABLE family_$table');
+    }
+    await raw.execute(
+        'ALTER TABLE cash_transactions DROP COLUMN family_expense_id');
     await raw.execute('PRAGMA user_version = 16');
     await db.close();
 
     // Opening runs the upgrade.
-    expect(kDbVersion, 17);
     final upgraded = await db.database;
-    expect(await upgraded.getVersion(), 17);
+    expect(await upgraded.getVersion(), kDbVersion);
     expect((await db.getProducts()).single.name, 'PINE PLANK');
     expect((await db.getSales()).single.customerName, 'JEAN UWIMANA');
     expect((await db.getSaleItems(saleId)).single.productName, 'PINE PLANK');

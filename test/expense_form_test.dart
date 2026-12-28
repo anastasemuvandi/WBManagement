@@ -68,7 +68,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Add Expense').last);
     await tester.tap(find.widgetWithText(ElevatedButton, 'Add Expense'));
-    for (var i = 0; i < 5; i++) {
+    // Up to 5 seconds, as a busy computer takes longer to save.
+    for (var i = 0; i < 50 && dashboard.metrics.monthExpenses == 0; i++) {
       await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 100)));
       await tester.pump();

@@ -13,7 +13,8 @@ class PaymentSplit extends StatelessWidget {
   final String title;
   final double total;
   final bool useAccounts;
-  final ValueChanged<bool> onUseAccountsChanged;
+  // Null leaves the switch out, when it always goes through the accounts.
+  final ValueChanged<bool>? onUseAccountsChanged;
   final TextEditingController momoCtrl;
   final TextEditingController bankCtrl;
   final List<CashAccount> accounts;
@@ -28,10 +29,10 @@ class PaymentSplit extends StatelessWidget {
 
   const PaymentSplit({
     super.key,
-    required this.title,
+    this.title = '',
     required this.total,
-    required this.useAccounts,
-    required this.onUseAccountsChanged,
+    this.useAccounts = true,
+    this.onUseAccountsChanged,
     required this.momoCtrl,
     required this.bankCtrl,
     required this.accounts,
@@ -41,13 +42,12 @@ class PaymentSplit extends StatelessWidget {
     this.offSubtitle = 'No account',
   });
 
-  static double amount(TextEditingController c) =>
-      parseAmount(c.text) ?? 0;
+  static double amount(TextEditingController c) => parseAmount(c.text) ?? 0;
 
   /// The cash part: whatever of [total] MoMo and bank do not cover. Negative
   /// when they cover more than [total].
-  static double cashOf(
-          double total, TextEditingController momo, TextEditingController bank) =>
+  static double cashOf(double total, TextEditingController momo,
+          TextEditingController bank) =>
       total - amount(momo) - amount(bank);
 
   @override
@@ -84,16 +84,17 @@ class PaymentSplit extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(title),
-          subtitle: Text(
-            useAccounts ? 'Split across Cash, MoMo and Bank' : offSubtitle,
-            style: const TextStyle(fontSize: 12),
+        if (onUseAccountsChanged != null)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(title),
+            subtitle: Text(
+              useAccounts ? 'Split across Cash, MoMo and Bank' : offSubtitle,
+              style: const TextStyle(fontSize: 12),
+            ),
+            value: useAccounts,
+            onChanged: onUseAccountsChanged,
           ),
-          value: useAccounts,
-          onChanged: onUseAccountsChanged,
-        ),
         if (useAccounts) ...[
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,

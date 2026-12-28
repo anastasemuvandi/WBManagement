@@ -260,9 +260,12 @@ class DatabaseHelper {
         receivable_id INTEGER,
         expense_id INTEGER,
         asset_id INTEGER,
+        family_expense_id INTEGER,
         FOREIGN KEY (account_id) REFERENCES cash_accounts(id)
       )
     ''');
+
+    await _createFamilyTables(db);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -468,6 +471,90 @@ class DatabaseHelper {
             'WHERE $column IS NOT NULL');
       }
     }
+    if (oldVersion < 18) {
+      await _createFamilyTables(db);
+      await db.execute(
+          'ALTER TABLE cash_transactions ADD COLUMN family_expense_id INTEGER');
+    }
+    if (oldVersion == 18) {
+      // Version 18 had one account pay the whole of a family expense and
+      // take its refunds. Its column stays behind, unused, as older SQLite
+      // cannot drop one.
+      await _createFamilyPaymentsTable(db);
+      await db.execute('''
+        INSERT INTO family_expense_payments (expense_id, account_id, amount)
+        SELECT id, account_id, amount FROM family_expenses
+        WHERE account_id IS NOT NULL
+      ''');
+      await db
+          .execute('ALTER TABLE family_refunds ADD COLUMN account_id INTEGER');
+      await db.execute('''
+        UPDATE family_refunds SET account_id = (
+          SELECT account_id FROM family_expenses
+          WHERE family_expenses.id = family_refunds.expense_id
+        )
+      ''');
+    }
+  }
+
+  /// How much of a family expense each account paid.
+  Future<void> _createFamilyPaymentsTable(Database db) => db.execute('''
+        CREATE TABLE family_expense_payments (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          expense_id INTEGER NOT NULL,
+          account_id INTEGER NOT NULL,
+          amount REAL NOT NULL,
+          FOREIGN KEY (expense_id) REFERENCES family_expenses(id),
+          FOREIGN KEY (account_id) REFERENCES cash_accounts(id)
+        )
+      ''');
+
+  /// What the family spends. It is paid from the business's accounts but is
+  /// not a business expense, so it has tables of its own.
+  Future<void> _createFamilyTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE family_categories (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE,
+        is_custom INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 1000
+      )
+    ''');
+    for (var i = 0; i < kFamilyCategories.length; i++) {
+      await db.insert('family_categories',
+          {'name': kFamilyCategories[i], 'is_custom': 0, 'sort_order': i});
+    }
+    await db.execute('''
+      CREATE TABLE family_expenses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        amount REAL NOT NULL,
+        date TEXT NOT NULL,
+        category_id INTEGER NOT NULL,
+        note TEXT,
+        FOREIGN KEY (category_id) REFERENCES family_categories(id)
+      )
+    ''');
+    await _createFamilyPaymentsTable(db);
+    await db.execute('''
+      CREATE TABLE family_refunds (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        expense_id INTEGER NOT NULL,
+        amount REAL NOT NULL,
+        date TEXT NOT NULL,
+        note TEXT,
+        account_id INTEGER,
+        FOREIGN KEY (expense_id) REFERENCES family_expenses(id),
+        FOREIGN KEY (account_id) REFERENCES cash_accounts(id)
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE family_budgets (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        month TEXT NOT NULL,
+        category_id INTEGER,
+        amount REAL NOT NULL
+      )
+    ''');
   }
 
   Future<void> _createStockAdjustmentsTable(Database db) async {
@@ -1388,6 +1475,10 @@ class DatabaseHelper {
   Future<int> deleteCashAccount(int id) async {
     final db = await database;
     await db.delete('cash_transactions', where: 'account_id = ?', whereArgs: [id]);
+    await db.delete('family_expense_payments',
+        where: 'account_id = ?', whereArgs: [id]);
+    await db.update('family_refunds', {'account_id': null},
+        where: 'account_id = ?', whereArgs: [id]);
     return db.delete('cash_accounts', where: 'id = ?', whereArgs: [id]);
   }
 
@@ -1574,6 +1665,10 @@ class DatabaseHelper {
     final db = await database;
     await db.transaction((txn) async {
       for (final table in [
+        'family_budgets',
+        'family_refunds',
+        'family_expense_payments',
+        'family_expenses',
         'cash_transactions',
         'cash_accounts',
         'payable_payments',

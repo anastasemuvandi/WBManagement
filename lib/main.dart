@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'core/family/family_provider.dart';
 import 'core/providers/product_provider.dart';
 import 'core/providers/sale_provider.dart';
 import 'core/providers/expense_provider.dart';
@@ -29,6 +30,7 @@ void main() {
         ChangeNotifierProvider(create: (_) => AssetProvider()),
         ChangeNotifierProvider(create: (_) => DashboardProvider()),
         ChangeNotifierProvider(create: (_) => CashAccountProvider()),
+        ChangeNotifierProvider(create: (_) => FamilyProvider()),
       ],
       child: const TimberBManagementApp(),
     ),

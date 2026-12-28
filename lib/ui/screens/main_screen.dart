@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../core/family/family_provider.dart';
 import '../../core/providers/product_provider.dart';
 import '../../core/providers/sale_provider.dart';
 import '../../core/providers/expense_provider.dart';
@@ -51,6 +52,7 @@ class _MainScreenState extends State<MainScreen> {
       context.read<AssetProvider>().load(),
       context.read<DashboardProvider>().load(),
       context.read<CashAccountProvider>().load(),
+      context.read<FamilyProvider>().loadAll(),
     ];
     await Future.wait(futures);
   }

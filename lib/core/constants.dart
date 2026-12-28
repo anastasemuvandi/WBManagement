@@ -2,7 +2,7 @@ const String kCurrencySymbol = 'RWF';
 const String kCurrencyCode = 'RWF';
 const String kAppName = 'TimberB Management';
 const String kDbName = 'wb_management.db';
-const int kDbVersion = 17;
+const int kDbVersion = 19;
 
 const List<String> kExpenseCategories = [
   'Rent',
@@ -90,3 +90,19 @@ const Map<String, String> kStockDecreaseReasons = {
 };
 
 const List<String> kCashAccountTypes = ['momo', 'bank', 'cash'];
+
+/// The family expense categories there are from the start, in display order.
+const List<String> kFamilyCategories = [
+  'Hospital',
+  'Pharmacy',
+  'Clothes',
+  'Fruits',
+  'Vegetables',
+  'Foods',
+  'Drinks',
+  'Transport',
+  'School related',
+  'Utilities',
+  'Help',
+  'Other',
+];

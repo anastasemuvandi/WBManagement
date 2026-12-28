@@ -9,9 +9,63 @@ import '../../../ui/theme/app_theme.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/confirmation_dialog.dart';
 import '../expenses/expense_form_screen.dart';
+import '../family/family_home.dart';
 
-class ExpensesScreen extends StatelessWidget {
+/// The Expenses tab: the business's expenses or the family's, which are kept
+/// apart, one at a time.
+class ExpensesScreen extends StatefulWidget {
   const ExpensesScreen({super.key});
+
+  @override
+  State<ExpensesScreen> createState() => _ExpensesScreenState();
+}
+
+class _ExpensesScreenState extends State<ExpensesScreen>
+    with AutomaticKeepAliveClientMixin {
+  bool _family = false;
+
+  // Keeps the choice while another Finance tab is on show.
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(
+                  value: false,
+                  icon: Icon(Icons.storefront_outlined),
+                  label: Text('Business Exp'),
+                ),
+                ButtonSegment(
+                  value: true,
+                  icon: Icon(Icons.family_restroom),
+                  label: Text('Family Exp'),
+                ),
+              ],
+              selected: {_family},
+              showSelectedIcon: false,
+              onSelectionChanged: (s) => setState(() => _family = s.first),
+            ),
+          ),
+        ),
+        Expanded(
+          child: _family ? const FamilyHome() : const _BusinessExpenses(),
+        ),
+      ],
+    );
+  }
+}
+
+class _BusinessExpenses extends StatelessWidget {
+  const _BusinessExpenses();
 
   @override
   Widget build(BuildContext context) {
