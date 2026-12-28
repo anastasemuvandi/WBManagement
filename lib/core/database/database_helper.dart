@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import '../constants.dart';
@@ -53,7 +54,13 @@ class DatabaseHelper {
   factory DatabaseHelper() => _instance;
   DatabaseHelper._internal();
 
+  // Set while the database file itself is being copied or replaced.
+  static Future<void>? _fileWork;
+
   Future<Database> get database async {
+    while (_fileWork != null) {
+      await _fileWork;
+    }
     _database ??= await _initDatabase();
     return _database!;
   }
@@ -67,6 +74,38 @@ class DatabaseHelper {
       onCreate: _createTables,
       onUpgrade: _onUpgrade,
     );
+  }
+
+  /// Closes the database and runs [work] on its file, which is then complete
+  /// and still. Whatever asks for the database meanwhile waits, and opens it
+  /// again afterwards.
+  Future<T> withClosedFile<T>(Future<T> Function(String path) work) async {
+    while (_fileWork != null) {
+      await _fileWork;
+    }
+    final done = Completer<void>();
+    // Set before anything is awaited, so nobody gets the database from here on.
+    _fileWork = done.future;
+    try {
+      final db = _database ??= await _initDatabase();
+      final path = db.path;
+      // Whoever got it just before starts and finishes with it first.
+      await Future<void>.delayed(Duration.zero);
+      await db.transaction((_) async {});
+      await close();
+      return await work(path);
+    } finally {
+      _fileWork = null;
+      done.complete();
+    }
+  }
+
+  /// Brings the database file at [path], not the app's own, up to this
+  /// version.
+  Future<void> upgradeFile(String path) async {
+    final db = await openDatabase(path,
+        version: kDbVersion, onUpgrade: _onUpgrade, singleInstance: false);
+    await db.close();
   }
 
   Future<void> _createTables(Database db, int version) async {
@@ -1626,6 +1665,41 @@ class DatabaseHelper {
     await db.delete('cash_transactions', where: where, whereArgs: args);
     await db.delete('expenses',
         where: 'transfer_id = ?', whereArgs: [transferId]);
+  }
+
+  /// Undoes a repayment, of a receivable when [received] and else of a
+  /// payable: its money leaves or returns to the accounts and the debt is
+  /// owed again.
+  static Future<void> reverseRepayment(DatabaseExecutor db, int paymentId,
+      {required bool received}) async {
+    final (payments, debts, debtId, link) = received
+        ? (
+            'receivable_payments',
+            'receivables',
+            'receivable_id',
+            'receivable_payment_id'
+          )
+        : ('payable_payments', 'payables', 'payable_id', 'payable_payment_id');
+    final payment = (await db
+            .query(payments, where: 'id = ?', whereArgs: [paymentId]))
+        .single;
+    final rows = await db.query('cash_transactions',
+        where: '$link = ?', whereArgs: [paymentId]);
+    for (final tx in rows.map(CashTransaction.fromMap)) {
+      await changeBalance(
+          db, tx.accountId, tx.isDeposit ? -tx.amount : tx.amount);
+    }
+    await db.delete('cash_transactions',
+        where: '$link = ?', whereArgs: [paymentId]);
+    await db.delete(payments, where: 'id = ?', whereArgs: [paymentId]);
+    await db.rawUpdate(
+        'UPDATE $debts SET amount_paid = MAX(0, amount_paid - ?) WHERE id = ?',
+        [payment['amount'], payment[debtId]]);
+    await db.rawUpdate(
+        'UPDATE $debts SET balance = original_amount - amount_paid, '
+        "status = CASE WHEN amount_paid > 0.005 THEN 'partial' ELSE 'open' END "
+        'WHERE id = ?',
+        [payment[debtId]]);
   }
 
   /// Undoes an expense's withdrawals, putting the money back into their

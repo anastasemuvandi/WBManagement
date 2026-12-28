@@ -9,6 +9,7 @@ import '../../widgets/section_header.dart';
 import '../sales/create_sale_screen.dart';
 import '../inventory/restock_screen.dart';
 import '../expenses/expense_form_screen.dart';
+import '../settings/backup_section.dart';
 import '../settings/settings_screen.dart';
 
 class DashboardScreen extends StatelessWidget {
@@ -204,8 +205,31 @@ class DashboardScreen extends StatelessWidget {
                 const SizedBox(height: 16),
 
                 // Alerts
-                if (m.lowStockCount > 0) ...[
+                if (m.lowStockCount > 0 || dash.backupDue)
                   const SectionHeader(title: 'ALERTS'),
+                if (dash.backupDue) ...[
+                  Card(
+                    color: AppTheme.infoColor.withValues(alpha: 0.1),
+                    child: ListTile(
+                      leading: const Icon(Icons.backup_outlined,
+                          color: AppTheme.infoColor),
+                      title: Text(
+                        dash.lastBackup == null
+                            ? 'Your records are not backed up yet'
+                            : 'Last backup: ${formatDate(dash.lastBackup!)}',
+                        style: const TextStyle(
+                          color: AppTheme.infoColor,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: const Text('Tap to back up now'),
+                      onTap: () => backUp(context),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                if (m.lowStockCount > 0) ...[
                   Card(
                     color: AppTheme.lowStockColor.withValues(alpha: 0.1),
                     child: Padding(

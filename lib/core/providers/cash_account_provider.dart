@@ -5,6 +5,19 @@ import '../models/cash_account.dart';
 import '../models/cash_transaction.dart';
 import '../models/expense.dart';
 
+/// What an account's transaction was recorded for.
+enum LineSource {
+  sale,
+  expense,
+  asset,
+  payable,
+  receivable,
+  restock,
+  familyExpense,
+  debtRepayment,
+  payableRepayment,
+}
+
 class CashAccountProvider extends ChangeNotifier {
   final _db = DatabaseHelper();
   List<CashAccount> _accounts = [];
@@ -197,6 +210,50 @@ class CashAccountProvider extends ChangeNotifier {
     }
   }
 
+  /// The record [tx] belongs to, with its id, or null when it was made by
+  /// hand or that record no longer exists. Transfers have their own id (see
+  /// CashTransaction.transferId).
+  Future<(LineSource, int)?> sourceOf(CashTransaction tx) async {
+    final dbRaw = await _db.database;
+    for (final (source, id, table) in [
+      (LineSource.debtRepayment, tx.receivablePaymentId, 'receivable_payments'),
+      (LineSource.payableRepayment, tx.payablePaymentId, 'payable_payments'),
+      (LineSource.sale, tx.saleId, 'sales'),
+      (LineSource.expense, tx.expenseId, 'expenses'),
+      (LineSource.asset, tx.assetId, 'assets'),
+      (LineSource.payable, tx.payableId, 'payables'),
+      (LineSource.receivable, tx.receivableId, 'receivables'),
+      (LineSource.restock, tx.stockEntryId, 'stock_entries'),
+      (LineSource.familyExpense, tx.familyExpenseId, 'family_expenses'),
+    ]) {
+      if (id == null) continue;
+      final rows = await dbRaw
+          .query(table, columns: ['id'], where: 'id = ?', whereArgs: [id]);
+      if (rows.isNotEmpty) return (source, id);
+    }
+    return null;
+  }
+
+  /// Deletes a whole repayment, [received] from a debtor or else paid to a
+  /// creditor, so the debt is owed again. Callers then reload the receivable
+  /// or payable provider.
+  Future<bool> deleteRepayment(int paymentId, {required bool received}) async {
+    try {
+      final dbRaw = await _db.database;
+      await dbRaw.transaction((txn) =>
+          DatabaseHelper.reverseRepayment(txn, paymentId, received: received));
+      _accounts = await _db.getCashAccounts();
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _error = e.toString();
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// Deletes a transaction made by hand. Refuses one that belongs to another
+  /// record (see [sourceOf]), which would then no longer match the accounts.
   Future<bool> deleteTransaction({
     required int transactionId,
     required int accountId,
@@ -208,6 +265,12 @@ class CashAccountProvider extends ChangeNotifier {
       // still hold.
       final delta = type == 'deposit' ? -amount : amount;
       final dbRaw = await _db.database;
+      final rows = await dbRaw.query('cash_transactions',
+          where: 'id = ?', whereArgs: [transactionId]);
+      final tx = CashTransaction.fromMap(rows.single);
+      if (tx.transferId != null || await sourceOf(tx) != null) {
+        throw StateError('The transaction belongs to another record');
+      }
       await dbRaw.transaction((txn) async {
         await txn.delete('cash_transactions',
             where: 'id = ?', whereArgs: [transactionId]);

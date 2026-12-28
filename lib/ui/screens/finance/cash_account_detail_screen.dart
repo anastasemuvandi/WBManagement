@@ -6,11 +6,17 @@ import '../../../core/models/cash_transaction.dart';
 import '../../../core/providers/cash_account_provider.dart';
 import '../../../core/providers/dashboard_provider.dart';
 import '../../../core/providers/expense_provider.dart';
+import '../../../core/providers/payable_provider.dart';
+import '../../../core/providers/receivable_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
 import '../../widgets/confirmation_dialog.dart';
 import 'account_adjustment_dialog.dart';
+import '../sales/sale_detail_screen.dart';
+import '../settings/asset_detail_screen.dart';
 import 'account_transfer_dialog.dart';
+import 'payable_detail_screen.dart';
+import 'receivable_detail_screen.dart';
 
 class CashAccountDetailScreen extends StatefulWidget {
   final int accountId;
@@ -65,6 +71,9 @@ class _CashAccountDetailScreenState extends State<CashAccountDetailScreen> {
 
   Future<void> _deleteTransaction(CashTransaction tx) async {
     if (tx.transferId != null) return _deleteTransfer(tx.transferId!);
+    final source = await context.read<CashAccountProvider>().sourceOf(tx);
+    if (!mounted) return;
+    if (source != null) return _deleteFromSource(source);
     final confirmed = await showConfirmationDialog(
       context,
       title: 'Delete Transaction',
@@ -86,6 +95,110 @@ class _CashAccountDetailScreenState extends State<CashAccountDetailScreen> {
     } else {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(failureText(provider.error, 'Could not delete the transaction')),
+      ));
+    }
+  }
+
+  /// For a line that belongs to another record: a repayment is undone whole,
+  /// anything else is changed where it was recorded, so the two always agree.
+  Future<void> _deleteFromSource((LineSource, int) source) async {
+    final (kind, id) = source;
+    final (what, how, screen) = switch (kind) {
+      LineSource.debtRepayment ||
+      LineSource.payableRepayment =>
+        ('', '', null),
+      LineSource.sale => (
+          'a sale',
+          'Edit the sale, or delete it from the Sales tab, and this line '
+              'changes with it.',
+          SaleDetailScreen(saleId: id) as Widget?,
+        ),
+      LineSource.expense => (
+          'an expense',
+          'Edit or delete it in Finance, under Expenses, and the money comes '
+              'back here.',
+          null,
+        ),
+      LineSource.familyExpense => (
+          'a family expense',
+          'Edit or delete it in Finance, under Expenses, Family Exp.',
+          null,
+        ),
+      LineSource.asset => (
+          'an asset',
+          'Edit or delete the asset instead.',
+          AssetDetailScreen(assetId: id),
+        ),
+      LineSource.payable => (
+          'money you owe',
+          'Delete it in Finance, under Payables, instead.',
+          PayableDetailScreen(payableId: id),
+        ),
+      LineSource.receivable => (
+          'money given out',
+          'When it comes back, record a repayment on it.',
+          ReceivableDetailScreen(receivableId: id),
+        ),
+      LineSource.restock => (
+          'a restock',
+          'A restock cannot be undone yet, and removing only its payment '
+              'would leave stock that was never paid for.',
+          null,
+        ),
+    };
+    if (what.isEmpty) {
+      return _deleteRepayment(id, received: kind == LineSource.debtRepayment);
+    }
+    final open = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Cannot Delete Here'),
+        content: Text('This line belongs to $what. $how'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('OK')),
+          if (screen != null)
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Open It')),
+        ],
+      ),
+    );
+    if (open != true || !mounted) return;
+    await Navigator.push(
+        context, MaterialPageRoute<void>(builder: (_) => screen!));
+    if (mounted) _loadTransactions();
+  }
+
+  Future<void> _deleteRepayment(int paymentId, {required bool received}) async {
+    final confirmed = await showConfirmationDialog(
+      context,
+      title: 'Delete Repayment',
+      message: received
+          ? 'Remove the whole repayment? The money leaves the account and the '
+              'debtor owes it again.'
+          : 'Remove the whole repayment? The money comes back to the account '
+              'and you owe it again.',
+      confirmLabel: 'Delete',
+      isDestructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    final provider = context.read<CashAccountProvider>();
+    final ok = await provider.deleteRepayment(paymentId, received: received);
+    if (!mounted) return;
+    if (ok) {
+      if (received) {
+        context.read<ReceivableProvider>().load();
+      } else {
+        context.read<PayableProvider>().load();
+      }
+      context.read<DashboardProvider>().load();
+      _loadTransactions();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content:
+            Text(failureText(provider.error, 'Could not delete the repayment')),
       ));
     }
   }

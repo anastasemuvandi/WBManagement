@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import '../backup/backup_service.dart';
 import '../database/database_helper.dart';
 import '../utils/forecasting.dart';
 
@@ -68,6 +69,13 @@ class DashboardProvider extends ChangeNotifier {
   bool _loading = false;
   String? _error;
 
+  // Whether there are records and none, or none lately, were backed up.
+  bool _backupDue = false;
+  DateTime? _lastBackup;
+
+  bool get backupDue => _backupDue;
+  DateTime? get lastBackup => _lastBackup;
+
   DashboardMetrics get metrics => _metrics;
   bool get loading => _loading;
   String? get error => _error;
@@ -118,6 +126,11 @@ class DashboardProvider extends ChangeNotifier {
       final products = await _db.getProducts(activeOnly: true);
       final lowStock =
           products.where((p) => p.quantityInPieces <= p.lowStockThreshold).length;
+
+      _lastBackup = await BackupService().lastBackup();
+      _backupDue = products.isNotEmpty &&
+          (_lastBackup == null ||
+              now.difference(_lastBackup!) > BackupService.remindAfter);
 
       _metrics = DashboardMetrics(
         todayRevenue: todayTotals['total'] ?? 0,

@@ -1,19 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/database/database_helper.dart';
-import '../../../core/family/family_provider.dart';
-import '../../../core/providers/cash_account_provider.dart';
 import '../../../core/providers/product_provider.dart';
 import '../../../core/providers/sale_provider.dart';
 import '../../../core/providers/expense_provider.dart';
 import '../../../core/providers/receivable_provider.dart';
 import '../../../core/providers/payable_provider.dart';
 import '../../../core/providers/asset_provider.dart';
-import '../../../core/providers/dashboard_provider.dart';
 import '../../../core/utils/csv_exporter.dart';
 import '../../widgets/confirmation_dialog.dart';
 import '../../../core/constants.dart';
+import '../../reload_all.dart';
 import 'assets_screen.dart';
+import 'backup_section.dart';
 import '../inventory/products_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -44,6 +43,9 @@ class SettingsScreen extends StatelessWidget {
               MaterialPageRoute(builder: (_) => const AssetsScreen()),
             ),
           ),
+          const Divider(),
+          const _SectionHeader('BACKUP'),
+          const BackupSection(),
           const Divider(),
           const _SectionHeader('EXPORT DATA'),
           _Tile(
@@ -231,17 +233,8 @@ class SettingsScreen extends StatelessWidget {
 
     await DatabaseHelper().clearAllData();
     if (context.mounted) {
-      await Future.wait([
-        context.read<ProductProvider>().load(),
-        context.read<SaleProvider>().load(),
-        context.read<ExpenseProvider>().load(),
-        context.read<ReceivableProvider>().load(),
-        context.read<PayableProvider>().load(),
-        context.read<AssetProvider>().load(),
-        context.read<DashboardProvider>().load(),
-        context.read<CashAccountProvider>().load(),
-        context.read<FamilyProvider>().loadAll(),
-      ]);
+      await reloadAllProviders(context);
+      if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
             content: Text('All data cleared'),
