@@ -17,6 +17,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
 import '../../widgets/account_picker.dart';
 import '../../widgets/amount_field.dart';
+import '../../widgets/confirmation_dialog.dart';
 import 'sale_detail_screen.dart';
 
 /// Opens [sale] for editing, or explains why it cannot be edited. Returns
@@ -61,6 +62,12 @@ class _LineItem {
         quantity = 1;
 
   double get lineTotal => quantity * unitPrice;
+
+  /// What selling below the purchase price loses; 0 when it does not.
+  double get loss {
+    final each = batch.purchasePrice - unitPrice;
+    return each > 0.005 ? each * quantity : 0;
+  }
 }
 
 /// Records a new sale, or with [sale] and its [items] edits that sale: the
@@ -290,6 +297,29 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
     );
   }
 
+  /// Asks before selling anything below its purchase price. It may be meant,
+  /// so it is not refused.
+  Future<bool> _confirmLoss() async {
+    final losing = _items.where((i) => i.loss > 0).toList();
+    if (losing.isEmpty) return true;
+    final loss = losing.fold<double>(0, (sum, i) => sum + i.loss);
+    return showConfirmationDialog(
+      context,
+      title: 'Selling Below Cost',
+      message: [
+        for (final i in losing)
+          '${i.product.name}: bought at '
+              '${formatCurrency(i.batch.purchasePrice)}, selling at '
+              '${formatCurrency(i.unitPrice)}.',
+        'You lose ${formatCurrency(loss)} on '
+            '${losing.length == 1 ? 'this item' : 'these items'}.',
+      ].join('\n\n'),
+      confirmLabel: 'Sell Anyway',
+      cancelLabel: 'Go Back',
+      isDestructive: true,
+    );
+  }
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     if (_items.isEmpty) {
@@ -320,6 +350,8 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
       );
       return;
     }
+
+    if (!await _confirmLoss() || !mounted) return;
 
     setState(() => _saving = true);
 
@@ -924,6 +956,24 @@ class _LineItemRowState extends State<_LineItemRow> {
                 ),
               ],
             ),
+            if (widget.item.loss > 0) ...[
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  const Icon(Icons.warning_amber_rounded,
+                      size: 16, color: AppTheme.errorColor),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Below the purchase price: you lose '
+                      '${formatCurrency(widget.item.loss)}',
+                      style: const TextStyle(
+                          fontSize: 12, color: AppTheme.errorColor),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 6),
             Align(
               alignment: Alignment.centerRight,
