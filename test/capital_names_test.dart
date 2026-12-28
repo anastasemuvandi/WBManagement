@@ -96,6 +96,9 @@ void main() {
     for (final table in ['cash_transactions', 'expenses']) {
       await raw.execute('ALTER TABLE $table DROP COLUMN transfer_id');
     }
+    for (final table in ['receivables', 'payables']) {
+      await raw.execute('ALTER TABLE $table DROP COLUMN due_date');
+    }
     await raw.execute('PRAGMA user_version = 16');
     await db.close();
 

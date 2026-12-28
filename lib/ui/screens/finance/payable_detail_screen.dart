@@ -8,6 +8,7 @@ import '../../../core/providers/cash_account_provider.dart';
 import '../../../core/providers/dashboard_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
+import '../../widgets/due_date.dart';
 import '../../widgets/status_chip.dart';
 import '../../widgets/repayment_dialog.dart';
 
@@ -224,6 +225,16 @@ class _PayableDetailScreenState extends State<PayableDetailScreen> {
                           ],
                         ],
                       ),
+                      if (!payable.isPaid) ...[
+                        const SizedBox(height: 12),
+                        DueDateField(
+                          value: payable.dueDate,
+                          from: payable.dateIncurred,
+                          onChanged: (d) => context
+                              .read<PayableProvider>()
+                              .setDueDate(widget.payableId, d),
+                        ),
+                      ],
                     ],
                   ),
                 ),

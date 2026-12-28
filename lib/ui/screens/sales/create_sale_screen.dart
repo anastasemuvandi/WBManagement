@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import '../../../core/database/database_helper.dart' show failureText;
+import '../../../core/database/database_helper.dart';
 import '../../../core/models/cash_account.dart';
 import '../../../core/models/customer.dart';
 import '../../../core/models/product.dart';
@@ -18,6 +18,7 @@ import '../../../ui/theme/app_theme.dart';
 import '../../widgets/account_picker.dart';
 import '../../widgets/amount_field.dart';
 import '../../widgets/confirmation_dialog.dart';
+import '../../widgets/due_date.dart';
 import 'sale_detail_screen.dart';
 
 /// Opens [sale] for editing, or explains why it cannot be edited. Returns
@@ -41,11 +42,13 @@ Future<bool> openSaleEditor(BuildContext context, Sale sale) async {
     return false;
   }
   final items = await sales.getSaleItems(sale.id!);
+  final debt = await DatabaseHelper().getReceivableBySaleId(sale.id!);
   if (!context.mounted) return false;
   final changed = await Navigator.push<bool>(
     context,
     MaterialPageRoute(
-      builder: (_) => CreateSaleScreen.edit(sale: sale, items: items),
+      builder: (_) => CreateSaleScreen.edit(
+          sale: sale, items: items, debtDueDate: debt?.dueDate),
     ),
   );
   return changed == true;
@@ -76,13 +79,18 @@ class _LineItem {
 class CreateSaleScreen extends StatefulWidget {
   final Sale? sale;
   final List<SaleItem> items;
+  final DateTime? debtDueDate;
 
-  const CreateSaleScreen({super.key}) : sale = null, items = const [];
+  const CreateSaleScreen({super.key})
+      : sale = null,
+        items = const [],
+        debtDueDate = null;
 
   const CreateSaleScreen.edit({
     super.key,
     required Sale this.sale,
     required this.items,
+    this.debtDueDate,
   });
 
   @override
@@ -99,6 +107,7 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
   final _momoCtrl = TextEditingController();
   final _bankCtrl = TextEditingController();
   DateTime _saleDate = DateTime.now();
+  late DateTime? _dueDate = widget.debtDueDate;
   final List<_LineItem> _items = [];
   List<Customer> _customers = [];
   // The customer picked from the list; cleared once the name is edited away
@@ -392,6 +401,7 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
         sale: sale,
         items: saleItems,
         accountIds: _accountIds,
+        debtDueDate: _dueDate,
       );
       saleId = ok ? widget.sale!.id : null;
     } else {
@@ -399,6 +409,7 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
         sale: sale,
         items: saleItems,
         accountIds: _accountIds,
+        debtDueDate: _dueDate,
       );
     }
 
@@ -564,6 +575,14 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
           validator: notMoreThanTotal,
           onChanged: (_) => setState(() {}),
         ),
+        if (_debt > 0) ...[
+          const SizedBox(height: 12),
+          DueDateField(
+            value: _dueDate,
+            from: _saleDate,
+            onChanged: (d) => setState(() => _dueDate = d),
+          ),
+        ],
         const SizedBox(height: 12),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,

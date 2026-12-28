@@ -84,6 +84,25 @@ class ThousandsSeparatorInputFormatter extends TextInputFormatter {
 
 String formatDate(DateTime date) => _dateFmt.format(date);
 
+/// Whole days from today to [date], negative when it has passed.
+int daysUntil(DateTime date) {
+  final now = DateTime.now();
+  // In UTC, where every day has 24 hours.
+  return DateTime.utc(date.year, date.month, date.day)
+      .difference(DateTime.utc(now.year, now.month, now.day))
+      .inDays;
+}
+
+/// How a due date stands today: "Overdue by 3 days", "Due today", "Due in 5
+/// days".
+String dueLabel(DateTime due) {
+  final days = daysUntil(due);
+  String count(int n) => n == 1 ? '1 day' : '$n days';
+  if (days < 0) return 'Overdue by ${count(-days)}';
+  if (days == 0) return 'Due today';
+  return 'Due in ${count(days)}';
+}
+
 String formatDateTime(DateTime dt) => _dateTimeFmt.format(dt);
 
 String formatMonth(DateTime date) => _monthFmt.format(date);

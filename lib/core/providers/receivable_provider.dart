@@ -66,6 +66,7 @@ class ReceivableProvider extends ChangeNotifier {
     required double amount,
     required String category,
     required DateTime date,
+    DateTime? dueDate,
     String? note,
     double cashAmount = 0,
     double momoAmount = 0,
@@ -82,6 +83,7 @@ class ReceivableProvider extends ChangeNotifier {
       date: date,
       category: category,
       note: note,
+      dueDate: dueDate,
     );
     try {
       if (cashAmount < 0 ||
@@ -126,6 +128,24 @@ class ReceivableProvider extends ChangeNotifier {
     try {
       final id = await _db.insertReceivable(receivable);
       _receivables.insert(0, receivable.copyWith(id: id));
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _error = e.toString();
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// Sets when the receivable is due, or with null that it has no due date.
+  Future<bool> setDueDate(int id, DateTime? dueDate) async {
+    try {
+      final dbRaw = await _db.database;
+      await dbRaw.update('receivables', {'due_date': dueDate?.toIso8601String()},
+          where: 'id = ?', whereArgs: [id]);
+      final updated = await _db.getReceivable(id);
+      final idx = _receivables.indexWhere((x) => x.id == id);
+      if (idx != -1 && updated != null) _receivables[idx] = updated;
       notifyListeners();
       return true;
     } catch (e) {

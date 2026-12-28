@@ -7,6 +7,7 @@ import '../../../core/providers/receivable_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
 import '../../widgets/amount_field.dart';
+import '../../widgets/due_date.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/party_name_field.dart';
 import '../../widgets/payment_split.dart';
@@ -23,7 +24,11 @@ class ReceivablesScreen extends StatelessWidget {
         if (provider.loading) {
           return const Center(child: CircularProgressIndicator());
         }
-        final receivables = provider.receivables;
+        // Overdue first, each part latest first.
+        final receivables = [
+          ...provider.receivables.where((r) => r.isOverdue),
+          ...provider.receivables.where((r) => !r.isOverdue),
+        ];
 
         return Scaffold(
           body: Column(
@@ -126,6 +131,7 @@ class ReceivablesScreen extends StatelessWidget {
     final accounts = context.read<CashAccountProvider>().accounts;
     String category = 'advance_supplier';
     DateTime selectedDate = DateTime.now();
+    DateTime? dueDate;
     // Money given to a supplier, lent or invested usually leaves an account.
     bool paidOut = true;
 
@@ -203,6 +209,12 @@ class ReceivablesScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
+                  DueDateField(
+                    value: dueDate,
+                    from: selectedDate,
+                    onChanged: (d) => setDialogState(() => dueDate = d),
+                  ),
+                  const SizedBox(height: 8),
                   TextFormField(
                     controller: noteCtrl,
                     decoration:
@@ -257,6 +269,7 @@ class ReceivablesScreen extends StatelessWidget {
           amount: amount(),
           category: category,
           date: selectedDate,
+          dueDate: dueDate,
           note: noteCtrl.text.trim().isEmpty ? null : noteCtrl.text.trim(),
           cashAmount:
               paidOut ? PaymentSplit.cashOf(amount(), momoCtrl, bankCtrl) : 0,
@@ -325,6 +338,7 @@ class _ReceivableTile extends StatelessWidget {
                       style: TextStyle(
                           fontSize: 11, color: Colors.grey.shade500),
                     ),
+                    DueDateText(dueDate: r.dueDate, daysLeft: r.daysLeft),
                     const SizedBox(height: 4),
                     Row(
                       children: [

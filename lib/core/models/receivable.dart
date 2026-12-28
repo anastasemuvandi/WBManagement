@@ -1,3 +1,5 @@
+import '../utils/formatters.dart';
+
 class Receivable {
   final int? id;
   final int? saleId;
@@ -10,6 +12,8 @@ class Receivable {
   final DateTime date;
   final String category; // 'sale', 'advance_supplier', 'loan', 'investment'
   final String? note;
+  // The day it should be paid by, if one was agreed.
+  final DateTime? dueDate;
 
   const Receivable({
     this.id,
@@ -23,6 +27,7 @@ class Receivable {
     required this.date,
     this.category = 'sale',
     this.note,
+    this.dueDate,
   });
 
   String get categoryLabel {
@@ -45,6 +50,13 @@ class Receivable {
   bool get isOpen => status == 'open';
   bool get isPartial => status == 'partial';
   bool get isPaid => status == 'paid';
+
+  /// Days until it is due, negative once overdue. Null when it is paid or
+  /// has no due date.
+  int? get daysLeft => isPaid || dueDate == null ? null : daysUntil(dueDate!);
+
+  bool get isOverdue => (daysLeft ?? 0) < 0;
+
   double get paymentPercentage =>
       originalAmount > 0 ? (amountPaid / originalAmount * 100) : 0;
 
@@ -60,6 +72,7 @@ class Receivable {
     DateTime? date,
     String? category,
     String? note,
+    DateTime? dueDate,
   }) =>
       Receivable(
         id: id ?? this.id,
@@ -73,6 +86,7 @@ class Receivable {
         date: date ?? this.date,
         category: category ?? this.category,
         note: note ?? this.note,
+        dueDate: dueDate ?? this.dueDate,
       );
 
   factory Receivable.fromMap(Map<String, dynamic> map) => Receivable(
@@ -87,6 +101,7 @@ class Receivable {
         date: DateTime.parse(map['date'] as String),
         category: map['category'] as String? ?? 'sale',
         note: map['note'] as String?,
+        dueDate: DateTime.tryParse(map['due_date'] as String? ?? ''),
       );
 
   Map<String, dynamic> toMap() => {
@@ -102,5 +117,6 @@ class Receivable {
         'date': date.toIso8601String(),
         'category': category,
         'note': note,
+        'due_date': dueDate?.toIso8601String(),
       };
 }

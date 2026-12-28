@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/providers/dashboard_provider.dart';
+import '../../../core/providers/payable_provider.dart';
 import '../../../core/providers/product_provider.dart';
+import '../../../core/providers/receivable_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
 import '../../widgets/stat_card.dart';
@@ -9,6 +11,8 @@ import '../../widgets/section_header.dart';
 import '../sales/create_sale_screen.dart';
 import '../inventory/restock_screen.dart';
 import '../expenses/expense_form_screen.dart';
+import '../finance/payables_screen.dart';
+import '../finance/receivables_screen.dart';
 import '../settings/backup_section.dart';
 import '../settings/settings_screen.dart';
 
@@ -42,6 +46,14 @@ class DashboardScreen extends StatelessWidget {
             return const Center(child: CircularProgressIndicator());
           }
           final m = dash.metrics;
+          final owedToYou = _DueDebts([
+            for (final r in context.watch<ReceivableProvider>().openReceivables)
+              (r.daysLeft, r.balance),
+          ]);
+          final youOwe = _DueDebts([
+            for (final p in context.watch<PayableProvider>().openPayables)
+              (p.daysLeft, p.balance),
+          ]);
           return RefreshIndicator(
             onRefresh: () => context.read<DashboardProvider>().load(),
             child: ListView(
@@ -205,8 +217,25 @@ class DashboardScreen extends StatelessWidget {
                 const SizedBox(height: 16),
 
                 // Alerts
-                if (m.lowStockCount > 0 || dash.backupDue)
+                if (m.lowStockCount > 0 ||
+                    dash.backupDue ||
+                    owedToYou.any ||
+                    youOwe.any)
                   const SectionHeader(title: 'ALERTS'),
+                if (owedToYou.any)
+                  _DueCard(
+                    title: 'Owed to you',
+                    debts: owedToYou,
+                    screenTitle: 'Receivables',
+                    screen: const ReceivablesScreen(),
+                  ),
+                if (youOwe.any)
+                  _DueCard(
+                    title: 'You owe',
+                    debts: youOwe,
+                    screenTitle: 'Payables',
+                    screen: const PayablesScreen(),
+                  ),
                 if (dash.backupDue) ...[
                   Card(
                     color: AppTheme.infoColor.withValues(alpha: 0.1),
@@ -405,6 +434,73 @@ class _ActionBtn extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Of some debts, those overdue or due within [soonDays] days.
+class _DueDebts {
+  static const soonDays = 3;
+
+  int overdue = 0;
+  int soon = 0;
+  double amount = 0;
+
+  _DueDebts(List<(int? daysLeft, double balance)> debts) {
+    for (final (daysLeft, balance) in debts) {
+      if (daysLeft == null || daysLeft > soonDays) continue;
+      daysLeft < 0 ? overdue++ : soon++;
+      amount += balance;
+    }
+  }
+
+  bool get any => overdue + soon > 0;
+}
+
+/// Points out debts to act on, and opens the list they are in.
+class _DueCard extends StatelessWidget {
+  final String title;
+  final _DueDebts debts;
+  final String screenTitle;
+  final Widget screen;
+
+  const _DueCard({
+    required this.title,
+    required this.debts,
+    required this.screenTitle,
+    required this.screen,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color =
+        debts.overdue > 0 ? AppTheme.debtColor : AppTheme.lowStockColor;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Card(
+        color: color.withValues(alpha: 0.1),
+        child: ListTile(
+          leading: Icon(Icons.event_busy_outlined, color: color),
+          title: Text(
+            '$title: ${formatCurrency(debts.amount)}',
+            style: TextStyle(
+                color: color, fontSize: 14, fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text([
+            if (debts.overdue > 0) '${debts.overdue} overdue',
+            if (debts.soon > 0)
+              '${debts.soon} due within ${_DueDebts.soonDays} days',
+          ].join('  ·  ')),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => Scaffold(
+                  appBar: AppBar(title: Text(screenTitle)), body: screen),
+            ),
           ),
         ),
       ),

@@ -9,6 +9,7 @@ import '../../../core/providers/dashboard_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
 import '../../widgets/amount_field.dart';
+import '../../widgets/due_date.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/party_name_field.dart';
 import '../../widgets/payment_split.dart';
@@ -26,6 +27,11 @@ class PayablesScreen extends StatelessWidget {
         if (provider.loading) {
           return const Center(child: CircularProgressIndicator());
         }
+        // Overdue first, each part latest first.
+        final payables = [
+          ...provider.payables.where((p) => p.isOverdue),
+          ...provider.payables.where((p) => !p.isOverdue),
+        ];
 
         return Scaffold(
           body: Column(
@@ -60,7 +66,7 @@ class PayablesScreen extends StatelessWidget {
                       )
                     : ListView.separated(
                         padding: const EdgeInsets.all(16),
-                        itemCount: provider.payables.length,
+                        itemCount: payables.length,
                         separatorBuilder: (_, __) =>
                             const SizedBox(height: 4),
                         itemBuilder: (ctx, i) {
@@ -68,7 +74,7 @@ class PayablesScreen extends StatelessWidget {
                           // live, so re-indexing it inside the callbacks can
                           // open — or delete — a different row after a
                           // refresh.
-                          final payable = provider.payables[i];
+                          final payable = payables[i];
                           return _PayableTile(
                             payable: payable,
                             onTap: payable.id == null
@@ -117,6 +123,7 @@ class PayablesScreen extends StatelessWidget {
     final bankCtrl = TextEditingController();
     final accountIds = <String, int>{};
     DateTime selectedDate = DateTime.now();
+    DateTime? dueDate;
     String reason = kPayableReasons.keys.first;
     bool received = kPayableReasons[reason]!.bringsMoney;
 
@@ -212,6 +219,12 @@ class PayablesScreen extends StatelessWidget {
                         child: Text(formatDate(selectedDate)),
                       ),
                     ),
+                    const SizedBox(height: 8),
+                    DueDateField(
+                      value: dueDate,
+                      from: selectedDate,
+                      onChanged: (d) => setDialogState(() => dueDate = d),
+                    ),
                     const SizedBox(height: 4),
                     PaymentSplit(
                       title: 'Money received into an account',
@@ -260,6 +273,7 @@ class PayablesScreen extends StatelessWidget {
       balance: amount,
       status: 'open',
       dateIncurred: selectedDate,
+      dueDate: dueDate,
     );
 
     final messenger = ScaffoldMessenger.of(context);
@@ -377,6 +391,7 @@ class _PayableTile extends StatelessWidget {
                           fontSize: 11,
                           color: Colors.grey.shade400),
                     ),
+                    DueDateText(dueDate: p.dueDate, daysLeft: p.daysLeft),
                   ],
                 ),
               ),

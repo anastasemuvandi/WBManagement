@@ -7,6 +7,7 @@ import '../../../core/providers/receivable_provider.dart';
 import '../../../core/providers/dashboard_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
+import '../../widgets/due_date.dart';
 import '../../widgets/status_chip.dart';
 import '../../widgets/repayment_dialog.dart';
 
@@ -209,6 +210,16 @@ class _ReceivableDetailScreenState
                           ],
                         ],
                       ),
+                      if (!receivable.isPaid) ...[
+                        const SizedBox(height: 12),
+                        DueDateField(
+                          value: receivable.dueDate,
+                          from: receivable.date,
+                          onChanged: (d) => context
+                              .read<ReceivableProvider>()
+                              .setDueDate(widget.receivableId, d),
+                        ),
+                      ],
                     ],
                   ),
                 ),

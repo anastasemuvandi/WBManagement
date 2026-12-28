@@ -123,6 +123,9 @@ void main() {
     for (final table in ['cash_transactions', 'expenses']) {
       await old.execute('ALTER TABLE $table DROP COLUMN transfer_id');
     }
+    for (final table in ['receivables', 'payables']) {
+      await old.execute('ALTER TABLE $table DROP COLUMN due_date');
+    }
     await old.setVersion(19);
     await old.close();
     await only('Current');

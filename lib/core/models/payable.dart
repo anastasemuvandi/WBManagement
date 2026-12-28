@@ -1,4 +1,5 @@
 import '../constants.dart';
+import '../utils/formatters.dart';
 
 class Payable {
   final int? id;
@@ -12,6 +13,8 @@ class Payable {
   final double balance;
   final String status;
   final DateTime dateIncurred;
+  // The day it should be paid by, if one was agreed.
+  final DateTime? dueDate;
 
   const Payable({
     this.id,
@@ -24,6 +27,7 @@ class Payable {
     required this.balance,
     required this.status,
     required this.dateIncurred,
+    this.dueDate,
   });
 
   String get reasonLabel => kPayableReasons[reason]?.label ?? 'Other';
@@ -31,6 +35,13 @@ class Payable {
   bool get isOpen => status == 'open';
   bool get isPartial => status == 'partial';
   bool get isPaid => status == 'paid';
+
+  /// Days until it is due, negative once overdue. Null when it is paid or
+  /// has no due date.
+  int? get daysLeft => isPaid || dueDate == null ? null : daysUntil(dueDate!);
+
+  bool get isOverdue => (daysLeft ?? 0) < 0;
+
   double get paymentPercentage =>
       originalAmount > 0 ? (amountPaid / originalAmount * 100) : 0;
 
@@ -45,6 +56,7 @@ class Payable {
     double? balance,
     String? status,
     DateTime? dateIncurred,
+    DateTime? dueDate,
   }) =>
       Payable(
         id: id ?? this.id,
@@ -57,6 +69,7 @@ class Payable {
         balance: balance ?? this.balance,
         status: status ?? this.status,
         dateIncurred: dateIncurred ?? this.dateIncurred,
+        dueDate: dueDate ?? this.dueDate,
       );
 
   factory Payable.fromMap(Map<String, dynamic> map) => Payable(
@@ -70,6 +83,7 @@ class Payable {
         balance: (map['balance'] as num).toDouble(),
         status: map['status'] as String,
         dateIncurred: DateTime.parse(map['date_incurred'] as String),
+        dueDate: DateTime.tryParse(map['due_date'] as String? ?? ''),
       );
 
   Map<String, dynamic> toMap() => {
@@ -84,5 +98,6 @@ class Payable {
         'balance': balance,
         'status': status,
         'date_incurred': dateIncurred.toIso8601String(),
+        'due_date': dueDate?.toIso8601String(),
       };
 }

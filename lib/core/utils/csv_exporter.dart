@@ -83,11 +83,12 @@ class CsvExporter {
     final rows = <List<dynamic>>[
       [
         'ID', 'Date', 'Debtor', 'Original Amount (RWF)',
-        'Paid (RWF)', 'Balance (RWF)', 'Status'
+        'Paid (RWF)', 'Balance (RWF)', 'Status', 'Due Date'
       ],
       ...receivables.map((r) => [
             r.id, formatDate(r.date), r.debtorName, r.originalAmount,
             r.amountPaid, r.balance, r.status,
+            r.dueDate == null ? '' : formatDate(r.dueDate!),
           ]),
     ];
     await _shareFile('receivables_${_stamp()}.csv', rows);
@@ -97,12 +98,13 @@ class CsvExporter {
     final rows = <List<dynamic>>[
       [
         'ID', 'Date', 'Creditor', 'Reason', 'Description', 'Original Amount (RWF)',
-        'Paid (RWF)', 'Balance (RWF)', 'Status'
+        'Paid (RWF)', 'Balance (RWF)', 'Status', 'Due Date'
       ],
       ...payables.map((p) => [
             p.id, formatDate(p.dateIncurred), p.creditorName, p.reasonLabel,
             p.description ?? '', p.originalAmount, p.amountPaid,
             p.balance, p.status,
+            p.dueDate == null ? '' : formatDate(p.dueDate!),
           ]),
     ];
     await _shareFile('payables_${_stamp()}.csv', rows);

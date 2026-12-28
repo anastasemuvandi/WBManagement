@@ -2,7 +2,7 @@ const String kCurrencySymbol = 'RWF';
 const String kCurrencyCode = 'RWF';
 const String kAppName = 'TimberB Management';
 const String kDbName = 'wb_management.db';
-const int kDbVersion = 20;
+const int kDbVersion = 21;
 
 /// The category of what moving money between accounts costs.
 const String kTransferFeeCategory = 'Transfer Fees';

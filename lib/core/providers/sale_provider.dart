@@ -42,8 +42,9 @@ class SaleProvider extends ChangeNotifier {
   Future<List<Customer>> getCustomers() => _db.getCustomers();
 
   /// Records the sale, takes each item's pieces out of its batch, opens a
-  /// receivable for any debt and deposits each paid part into an account of
-  /// its method — the one in [accountIds] for that method, else the first.
+  /// receivable, due on [debtDueDate], for any debt and deposits each paid
+  /// part into an account of its method — the one in [accountIds] for that
+  /// method, else the first.
   /// A named customer is linked, and added when new. Fails, saving nothing,
   /// when a batch no longer holds enough stock or the parts do not add up to
   /// the total. Callers reload the product, cash account and receivable
@@ -52,13 +53,15 @@ class SaleProvider extends ChangeNotifier {
     required Sale sale,
     required List<SaleItem> items,
     Map<String, int> accountIds = const {},
+    DateTime? debtDueDate,
   }) async {
     try {
       _checkParts(sale);
       final dbRaw = await _db.database;
       late int saleId;
       await dbRaw.transaction((txn) async {
-        saleId = await _writeSale(txn, sale, items, accountIds);
+        saleId = await _writeSale(
+            txn, sale, items, accountIds, debtDueDate);
       });
       await load();
       return saleId;
@@ -124,6 +127,7 @@ class SaleProvider extends ChangeNotifier {
     required Sale sale,
     required List<SaleItem> items,
     Map<String, int> accountIds = const {},
+    DateTime? debtDueDate,
   }) async {
     try {
       _checkParts(sale);
@@ -145,7 +149,8 @@ class SaleProvider extends ChangeNotifier {
         // not fail because its money has since been spent. Only the end
         // result is checked.
         await _undoSale(txn, saleId, old, checkFunds: false);
-        await _writeSale(txn, sale.copyWith(id: saleId), items, accountIds);
+        await _writeSale(
+            txn, sale.copyWith(id: saleId), items, accountIds, debtDueDate);
         for (final r in await txn.query('cash_accounts',
             columns: ['id', 'balance'])) {
           final balance = (r['balance'] as num).toDouble();
@@ -202,6 +207,7 @@ class SaleProvider extends ChangeNotifier {
     Sale sale,
     List<SaleItem> items,
     Map<String, int> accountIds,
+    DateTime? debtDueDate,
   ) async {
     var toSave = sale;
     final name = sale.customerName?.trim() ?? '';
@@ -247,6 +253,7 @@ class SaleProvider extends ChangeNotifier {
         balance: sale.debtAmount,
         status: 'open',
         date: sale.date,
+        dueDate: debtDueDate,
       );
       await txn.insert('receivables', receivable.toMap());
     }
@@ -336,7 +343,10 @@ class SaleProvider extends ChangeNotifier {
       final sale = await _db.getSale(saleId);
       if (sale == null) return null;
       final items = await _db.getSaleItems(saleId);
-      return PdfGenerator.generateInvoice(sale, items);
+      final debt =
+          sale.isDebt ? await _db.getReceivableBySaleId(saleId) : null;
+      return await PdfGenerator.generateInvoice(sale, items,
+          debtDueDate: debt?.dueDate);
     } catch (e) {
       _error = e.toString();
       notifyListeners();

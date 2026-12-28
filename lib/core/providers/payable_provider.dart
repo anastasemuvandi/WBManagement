@@ -129,6 +129,24 @@ class PayableProvider extends ChangeNotifier {
     }
   }
 
+  /// Sets when the payable is due, or with null that it has no due date.
+  Future<bool> setDueDate(int id, DateTime? dueDate) async {
+    try {
+      final dbRaw = await _db.database;
+      await dbRaw.update('payables', {'due_date': dueDate?.toIso8601String()},
+          where: 'id = ?', whereArgs: [id]);
+      final updated = await _db.getPayable(id);
+      final idx = _payables.indexWhere((x) => x.id == id);
+      if (idx != -1 && updated != null) _payables[idx] = updated;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _error = e.toString();
+      notifyListeners();
+      return false;
+    }
+  }
+
   /// The cached payable with [id], or null when it is not in memory.
   Payable? payableById(int id) {
     final idx = _payables.indexWhere((p) => p.id == id);

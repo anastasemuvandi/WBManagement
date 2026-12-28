@@ -7,6 +7,7 @@ import '../../../core/providers/sale_provider.dart';
 import '../../../core/providers/receivable_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
+import '../../widgets/due_date.dart';
 import 'create_sale_screen.dart';
 
 class SaleDetailScreen extends StatefulWidget {
@@ -391,6 +392,7 @@ class _ReceivableStatus extends StatelessWidget {
                             'Paid: ${formatCurrency(r.amountPaid)} / ${formatCurrency(r.originalAmount)}',
                             style: const TextStyle(fontSize: 12),
                           ),
+                        DueDateText(dueDate: r.dueDate, daysLeft: r.daysLeft),
                       ],
                     ),
                   ),

@@ -219,6 +219,7 @@ class DatabaseHelper {
         date TEXT NOT NULL,
         category TEXT NOT NULL DEFAULT 'sale',
         note TEXT,
+        due_date TEXT,
         FOREIGN KEY (sale_id) REFERENCES sales(id)
       )
     ''');
@@ -248,7 +249,8 @@ class DatabaseHelper {
         amount_paid REAL NOT NULL DEFAULT 0,
         balance REAL NOT NULL,
         status TEXT NOT NULL DEFAULT 'open',
-        date_incurred TEXT NOT NULL
+        date_incurred TEXT NOT NULL,
+        due_date TEXT
       )
     ''');
 
@@ -549,6 +551,11 @@ class DatabaseHelper {
     if (oldVersion < 20) {
       for (final table in ['cash_transactions', 'expenses']) {
         await db.execute('ALTER TABLE $table ADD COLUMN transfer_id INTEGER');
+      }
+    }
+    if (oldVersion < 21) {
+      for (final table in ['receivables', 'payables']) {
+        await db.execute('ALTER TABLE $table ADD COLUMN due_date TEXT');
       }
     }
   }

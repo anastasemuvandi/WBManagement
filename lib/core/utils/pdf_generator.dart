@@ -9,8 +9,9 @@ import 'formatters.dart';
 class PdfGenerator {
   static Future<Uint8List> generateInvoice(
     Sale sale,
-    List<SaleItem> items,
-  ) async {
+    List<SaleItem> items, {
+    DateTime? debtDueDate,
+  }) async {
     final pdf = pw.Document();
 
     pdf.addPage(
@@ -89,6 +90,8 @@ class PdfGenerator {
                         _infoRow('Balance due:',
                             formatCurrency(sale.debtAmount)),
                       ],
+                      if (sale.isDebt && debtDueDate != null)
+                        _infoRow('Pay by:', formatDate(debtDueDate)),
                     ],
                   ),
                 ],
