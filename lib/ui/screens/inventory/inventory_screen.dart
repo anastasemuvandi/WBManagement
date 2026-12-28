@@ -10,6 +10,7 @@ import '../../widgets/empty_state.dart';
 import '../../widgets/section_header.dart';
 import '../../../ui/widgets/stat_card.dart';
 import 'products_screen.dart';
+import 'restock_history_screen.dart';
 import 'restock_screen.dart';
 import 'stock_adjustment_dialog.dart';
 
@@ -22,6 +23,14 @@ class InventoryScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Stock Inventory'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.history),
+            tooltip: 'Restock History',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const RestockHistoryScreen()),
+            ),
+          ),
           IconButton(
             icon: const Icon(Icons.category_outlined),
             tooltip: 'Manage Products',

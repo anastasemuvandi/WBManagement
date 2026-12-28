@@ -37,6 +37,16 @@ class InsufficientFundsException implements Exception {
   String toString() => message;
 }
 
+/// Thrown when a restock cannot be undone, with the reason for the user.
+class RestockUndoException implements Exception {
+  final String message;
+
+  const RestockUndoException(this.message);
+
+  @override
+  String toString() => message;
+}
+
 /// What to tell the user about a provider's last [error]: the reason when an
 /// account did not hold enough, else [fallback].
 String failureText(String? error, String fallback) =>
@@ -1700,6 +1710,82 @@ class DatabaseHelper {
         "status = CASE WHEN amount_paid > 0.005 THEN 'partial' ELSE 'open' END "
         'WHERE id = ?',
         [payment[debtId]]);
+  }
+
+  /// Undoes a restock: its pieces leave the stock, what it took from the
+  /// accounts and from a supplier advance goes back, and a product that only
+  /// existed for it is deleted. Selling prices stay as they are, since what
+  /// they were before is not recorded. Throws a [RestockUndoException] when
+  /// not all its pieces are left.
+  static Future<void> reverseRestock(DatabaseExecutor db, int entryId) async {
+    final entries = await db
+        .query('stock_entries', where: 'id = ?', whereArgs: [entryId]);
+    if (entries.isEmpty) {
+      throw const RestockUndoException('This restock was already undone.');
+    }
+    final entry = StockEntry.fromMap(entries.single);
+
+    // Older restocks do not say which batch they went to, but a product has
+    // only one at each price.
+    final batches = await db.query('stock_batches',
+        where: 'product_id = ? AND '
+            '(id = ? OR (? IS NULL AND ABS(purchase_price - ?) < 0.005))',
+        whereArgs: [
+          entry.productId,
+          entry.batchId,
+          entry.batchId,
+          entry.purchasePrice,
+        ],
+        limit: 1);
+    if (batches.isEmpty) {
+      throw const RestockUndoException(
+          'The product of this restock was deleted, so it cannot be undone.');
+    }
+    final batch = StockBatch.fromMap(batches.single);
+    if (batch.quantity < entry.quantity) {
+      throw RestockUndoException(
+          'Only ${batch.quantity} of the ${entry.quantity} pieces are left. '
+          'The rest were sold or taken out of stock, so this restock cannot '
+          'be undone.');
+    }
+    await db.rawUpdate(
+        'UPDATE stock_batches SET quantity = quantity - ? WHERE id = ?',
+        [entry.quantity, batch.id]);
+    await db.rawUpdate(
+        'UPDATE products SET quantity_in_pieces = quantity_in_pieces - ? '
+        'WHERE id = ?',
+        [entry.quantity, entry.productId]);
+
+    final paid = await db.query('cash_transactions',
+        where: 'stock_entry_id = ?', whereArgs: [entryId]);
+    for (final tx in paid.map(CashTransaction.fromMap)) {
+      await changeBalance(
+          db, tx.accountId, tx.isDeposit ? -tx.amount : tx.amount);
+    }
+    await db.delete('cash_transactions',
+        where: 'stock_entry_id = ?', whereArgs: [entryId]);
+    final fromAdvance = await db.query('receivable_payments',
+        columns: ['id'], where: 'stock_entry_id = ?', whereArgs: [entryId]);
+    for (final row in fromAdvance) {
+      await reverseRepayment(db, row['id'] as int, received: true);
+    }
+    await db.delete('stock_entries', where: 'id = ?', whereArgs: [entryId]);
+
+    // A restock at a new price made a product of its own; with nothing else
+    // recorded on it, it goes too.
+    final unused = await db.rawQuery('''
+      SELECT id FROM products p
+      WHERE p.id = ? AND p.variant_of IS NOT NULL AND p.quantity_in_pieces = 0
+        AND NOT EXISTS (SELECT 1 FROM stock_entries WHERE product_id = p.id)
+        AND NOT EXISTS (SELECT 1 FROM sale_items WHERE product_id = p.id)
+        AND NOT EXISTS (SELECT 1 FROM stock_adjustments WHERE product_id = p.id)
+    ''', [entry.productId]);
+    if (unused.isNotEmpty) {
+      await db.delete('stock_batches',
+          where: 'product_id = ?', whereArgs: [entry.productId]);
+      await db
+          .delete('products', where: 'id = ?', whereArgs: [entry.productId]);
+    }
   }
 
   /// Undoes an expense's withdrawals, putting the money back into their

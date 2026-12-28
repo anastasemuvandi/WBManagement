@@ -232,6 +232,28 @@ class ProductProvider extends ChangeNotifier {
     }
   }
 
+  /// Undoes a restock (see DatabaseHelper.reverseRestock). Returns why it
+  /// could not be, changing nothing, or null when it was. Callers reload the
+  /// receivable and cash account providers afterwards.
+  Future<String?> undoRestock(int entryId) async {
+    try {
+      final dbRaw = await _db.database;
+      await dbRaw
+          .transaction((txn) => DatabaseHelper.reverseRestock(txn, entryId));
+      await _fetch();
+      notifyListeners();
+      return null;
+    } on RestockUndoException catch (e) {
+      return e.message;
+    } catch (e) {
+      debugPrint('Could not undo the restock: $e');
+      return 'The restock could not be undone.';
+    }
+  }
+
+  /// Every restock and initial stock, latest first.
+  Future<List<StockEntry>> getRestocks() => _db.getStockEntries();
+
   /// Within [txn], adds the stock to its batch, records the stock entry and
   /// pays for it as [restock] describes; [note] labels its withdrawals.
   static Future<void> _stockIn(

@@ -12,6 +12,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
 import '../../widgets/confirmation_dialog.dart';
 import 'account_adjustment_dialog.dart';
+import '../inventory/restock_history_screen.dart';
 import '../sales/sale_detail_screen.dart';
 import '../settings/asset_detail_screen.dart';
 import 'account_transfer_dialog.dart';
@@ -141,9 +142,9 @@ class _CashAccountDetailScreenState extends State<CashAccountDetailScreen> {
         ),
       LineSource.restock => (
           'a restock',
-          'A restock cannot be undone yet, and removing only its payment '
-              'would leave stock that was never paid for.',
-          null,
+          'Undo the restock instead, and its stock and money are put right '
+              'together.',
+          RestockHistoryScreen(entryId: id),
         ),
     };
     if (what.isEmpty) {
