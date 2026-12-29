@@ -38,7 +38,8 @@ String reserveAdvice(ReserveLedger l) {
   };
 }
 
-/// The state of the reserve in short; tapping it shows the virtual accounts.
+/// The balances of the virtual accounts in short; tapping it shows them in
+/// full.
 class ReserveCard extends StatelessWidget {
   const ReserveCard({super.key});
 
@@ -109,6 +110,10 @@ class ReserveCard extends StatelessWidget {
                         fontSize: 13, fontWeight: FontWeight.w600),
                   ),
                 ),
+              const Divider(height: 20),
+              _FundRow(name: 'School fees', balance: l.school),
+              const SizedBox(height: 4),
+              _FundRow(name: 'Business saving', balance: l.saving),
               if (l.yearEnded || l.yearToClose != null || l.endsInDays != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
@@ -131,4 +136,27 @@ class ReserveCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The name of a fund and what is in it, red when below zero.
+class _FundRow extends StatelessWidget {
+  final String name;
+  final double balance;
+
+  const _FundRow({required this.name, required this.balance});
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          Expanded(child: Text(name, style: const TextStyle(fontSize: 13))),
+          const SizedBox(width: 8),
+          Text(
+            formatCurrency(balance),
+            style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: balance < 0 ? AppTheme.errorColor : null),
+          ),
+        ],
+      );
 }

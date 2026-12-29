@@ -26,6 +26,7 @@ import 'package:timberb_management/core/utils/closing_report.dart';
 import 'package:timberb_management/core/utils/formatters.dart';
 import 'package:timberb_management/core/utils/pdf_generator.dart';
 import 'package:timberb_management/ui/screens/main_screen.dart';
+import 'package:timberb_management/ui/screens/reserve/reserve_card.dart';
 import 'package:timberb_management/ui/screens/reserve/reserve_screen.dart';
 import 'package:timberb_management/ui/screens/reserve/targets_screen.dart';
 import 'package:timberb_management/ui/screens/reserve/year_closing_screen.dart';
@@ -698,6 +699,13 @@ void main() {
       ));
       await settle(tester);
       expect(find.text('-30 RWF'), findsOneWidget);
+      // Yesterday's share of each fund is on the card too.
+      Finder onCard(String text) => find.descendant(
+          of: find.byType(ReserveCard), matching: find.text(text));
+      expect(onCard('School fees'), findsOneWidget);
+      expect(onCard(formatCurrency(10)), findsOneWidget);
+      expect(onCard('Business saving'), findsOneWidget);
+      expect(onCard(formatCurrency(20)), findsOneWidget);
       await tester.runAsync(() => family.saveExpense(FamilyExpense(
           amount: 12,
           date: now,
