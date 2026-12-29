@@ -5,6 +5,7 @@ import '../models/sale.dart';
 import '../models/sale_item.dart';
 import '../constants.dart';
 import '../models/business_year.dart';
+import '../models/target_change.dart';
 import '../models/year_closing.dart';
 import 'closing_report.dart';
 import 'formatters.dart';
@@ -206,7 +207,7 @@ class PdfGenerator {
 
   /// The report of a closed business year.
   static Future<Uint8List> generateYearClosing(
-      BusinessYear year, YearClosing closing) {
+      BusinessYear year, YearClosing closing, List<TargetChange> changes) {
     final pdf = pw.Document();
     pdf.addPage(pw.MultiPage(
       pageFormat: PdfPageFormat.a4,
@@ -219,7 +220,7 @@ class PdfGenerator {
             style: const pw.TextStyle(fontSize: 14)),
         pw.Text('Closed on ${formatDate(closing.closedAt)}',
             style: const pw.TextStyle(fontSize: 10)),
-        for (final section in closingReport(year, closing)) ...[
+        for (final section in closingReport(year, closing, changes)) ...[
           pw.SizedBox(height: 16),
           pw.Text(section.title,
               style:
@@ -231,7 +232,9 @@ class PdfGenerator {
               child: pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
-                  pw.Text(label, style: const pw.TextStyle(fontSize: 11)),
+                  pw.Expanded(
+                      child: pw.Text(label,
+                          style: const pw.TextStyle(fontSize: 11))),
                   pw.Text(value, style: const pw.TextStyle(fontSize: 11)),
                 ],
               ),

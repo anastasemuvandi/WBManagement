@@ -54,9 +54,10 @@ class ReserveProvider extends ChangeNotifier {
         .net;
   }
 
-  /// Saves the targets of a business year, new or changed.
-  Future<bool> saveYear(BusinessYear year) =>
-      _change(() => _db.saveBusinessYear(year));
+  /// Saves the targets of a business year, new or changed. Once it has
+  /// started, changing them takes a [reason].
+  Future<bool> saveYear(BusinessYear year, {String? reason}) =>
+      _change(() => _db.saveBusinessYear(year, reason: reason, now: _now()));
 
   /// Closes [year]: what is left in the funds goes to the reserve, apart
   /// from [schoolKept]. Fails before the year is over.

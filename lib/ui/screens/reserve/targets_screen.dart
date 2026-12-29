@@ -3,7 +3,9 @@ import 'package:provider/provider.dart';
 import '../../../core/models/business_year.dart';
 import '../../../core/providers/reserve_provider.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/models/target_change.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/section_header.dart';
 
 /// Sets the targets of the business year, or of the next one when the last
 /// is over.
@@ -18,6 +20,7 @@ class _TargetsScreenState extends State<TargetsScreen> {
   final _formKey = GlobalKey<FormState>();
   final _schoolCtrl = TextEditingController();
   final _savingCtrl = TextEditingController();
+  final _reasonCtrl = TextEditingController();
   // The year being changed; null when setting a new one.
   BusinessYear? _year;
   // The first day free after the year before, if there is one.
@@ -25,6 +28,12 @@ class _TargetsScreenState extends State<TargetsScreen> {
   late DateTime _start;
   double? _value;
   bool _saving = false;
+  // The year has started: its targets stay as they are until the user asks
+  // to change them, which takes a reason.
+  bool _started = false;
+  bool _unlocked = false;
+
+  bool get _locked => _started && !_unlocked;
 
   @override
   void initState() {
@@ -35,6 +44,7 @@ class _TargetsScreenState extends State<TargetsScreen> {
     final today = DateTime(now.year, now.month, now.day);
     if (last != null && today.isBefore(last.end)) {
       _year = last;
+      _started = !last.start.isAfter(today);
       _start = last.start;
       _value = last.businessValue;
       if (years.length > 1) _earliest = years[years.length - 2].end;
@@ -51,6 +61,7 @@ class _TargetsScreenState extends State<TargetsScreen> {
   void dispose() {
     _schoolCtrl.dispose();
     _savingCtrl.dispose();
+    _reasonCtrl.dispose();
     super.dispose();
   }
 
@@ -97,7 +108,8 @@ class _TargetsScreenState extends State<TargetsScreen> {
     }
     final provider = context.read<ReserveProvider>();
     setState(() => _saving = true);
-    final ok = await provider.saveYear(_draft());
+    final ok = await provider.saveYear(_draft(),
+        reason: _started ? _reasonCtrl.text : null);
     if (!mounted) return;
     setState(() => _saving = false);
     if (ok) {
@@ -109,6 +121,7 @@ class _TargetsScreenState extends State<TargetsScreen> {
 
   Widget _percent(TextEditingController ctrl, String label) => TextFormField(
         controller: ctrl,
+        enabled: !_locked,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         inputFormatters: [ThousandsSeparatorInputFormatter()],
         decoration: InputDecoration(labelText: label, suffixText: '%'),
@@ -122,6 +135,10 @@ class _TargetsScreenState extends State<TargetsScreen> {
   @override
   Widget build(BuildContext context) {
     final y = _draft();
+    final year = _year;
+    final changes = year == null
+        ? const <TargetChange>[]
+        : context.watch<ReserveProvider>().ledger.changesOf(year);
     Widget row(String label, double yearly, double daily,
             {bool bold = false}) =>
         Padding(
@@ -147,14 +164,28 @@ class _TargetsScreenState extends State<TargetsScreen> {
     return Scaffold(
       appBar: AppBar(
           title: Text(
-              _year == null ? 'Set Business Year Targets' : 'Edit Targets')),
+              _year == null ? 'Set Business Year Targets' : 'Targets')),
       body: Form(
         key: _formKey,
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            if (_locked) ...[
+              Card(
+                color: AppTheme.infoColor.withValues(alpha: 0.08),
+                child: ListTile(
+                  leading:
+                      const Icon(Icons.lock_outline, color: AppTheme.infoColor),
+                  title: const Text('Locked until the business year is over'),
+                  subtitle: Text('It ends on '
+                      '${formatDate(DateTime(y.end.year, y.end.month, y.end.day - 1))}. '
+                      'Changing the targets before then takes a reason.'),
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
             InkWell(
-              onTap: _pickStart,
+              onTap: _locked ? null : _pickStart,
               borderRadius: BorderRadius.circular(8),
               child: InputDecorator(
                 decoration: const InputDecoration(
@@ -173,7 +204,7 @@ class _TargetsScreenState extends State<TargetsScreen> {
                         'whole year.'
                     : 'As it was on ${formatDate(y.setAt)}',
                 helperMaxLines: 2,
-                suffixIcon: _year == null
+                suffixIcon: _year == null || _locked
                     ? null
                     : IconButton(
                         icon: const Icon(Icons.refresh),
@@ -218,19 +249,52 @@ class _TargetsScreenState extends State<TargetsScreen> {
               'when that leaves it below zero. The next profits fill the gap.',
               style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
             ),
-            if (_year != null) ...[
+            if (_started && _unlocked) ...[
               const SizedBox(height: 8),
               const Text(
                 'Changes apply from day 1 of this business year, so the '
                 'balances so far change too.',
                 style: TextStyle(fontSize: 12, color: AppTheme.warningColor),
               ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _reasonCtrl,
+                minLines: 2,
+                maxLines: 4,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(
+                  labelText: 'Reason for the change *',
+                  helperText: 'Kept in the history and the closing report',
+                ),
+                validator: (v) => (v ?? '').trim().isEmpty
+                    ? 'Say why the targets change during the year'
+                    : null,
+              ),
             ],
             const SizedBox(height: 24),
-            ElevatedButton(
-              onPressed: _saving || _value == null ? null : _save,
-              child: const Text('Save Targets'),
-            ),
+            if (_locked)
+              OutlinedButton.icon(
+                onPressed: () => setState(() => _unlocked = true),
+                icon: const Icon(Icons.lock_open_outlined),
+                label: const Text('Change with a Reason'),
+              )
+            else
+              ElevatedButton(
+                onPressed: _saving || _value == null ? null : _save,
+                child: const Text('Save Targets'),
+              ),
+            if (changes.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              const SectionHeader(title: 'CHANGES THIS YEAR'),
+              for (final c in changes.reversed)
+                Card(
+                  child: ListTile(
+                    title: Text(c.reason),
+                    subtitle: Text(
+                        [formatDate(c.changedAt), ...c.lines].join('\n')),
+                  ),
+                ),
+            ],
           ],
         ),
       ),

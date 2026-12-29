@@ -1,4 +1,5 @@
 import '../models/business_year.dart';
+import '../models/target_change.dart';
 import '../models/year_closing.dart';
 import 'formatters.dart';
 
@@ -12,7 +13,8 @@ String yearLabel(BusinessYear year) =>
     '${formatDate(year.start)} - ${formatDate(lastDayOf(year))}';
 
 /// The closing report, for the screen and the PDF alike.
-List<ReportSection> closingReport(BusinessYear year, YearClosing c) {
+List<ReportSection> closingReport(
+    BusinessYear year, YearClosing c, List<TargetChange> changes) {
   final growth = c.valueAtEnd - year.businessValue;
   String percent(double p) => '${formatAmountInput(p)}%';
   (String, String) row(String label, double amount) =>
@@ -69,5 +71,15 @@ List<ReportSection> closingReport(BusinessYear year, YearClosing c) {
         row('School fees kept for the new year', c.schoolKept),
       ],
     ),
+    if (changes.isNotEmpty)
+      (
+        title: 'Targets changed during the year',
+        rows: [
+          for (final change in changes) ...[
+            ('Reason: ${change.reason}', formatDate(change.changedAt)),
+            for (final line in change.lines) (line, ''),
+          ],
+        ],
+      ),
   ];
 }

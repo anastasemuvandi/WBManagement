@@ -1,5 +1,6 @@
 import 'package:collection/collection.dart';
 import 'business_year.dart';
+import 'target_change.dart';
 import 'year_closing.dart';
 
 /// What was recorded on one day that moves the virtual accounts.
@@ -65,6 +66,8 @@ class ReserveLedger {
 
   final List<BusinessYear> years;
   final List<YearClosing> closings;
+  // Changes to the targets of years already started, oldest first.
+  final List<TargetChange> changes;
   // From day 1 to today, oldest first. Empty before day 1.
   final List<ReserveDay> days;
   // The year today falls in, if its targets are set.
@@ -78,6 +81,7 @@ class ReserveLedger {
   const ReserveLedger._({
     required this.years,
     required this.closings,
+    required this.changes,
     required this.days,
     required this.currentYear,
     required this.schoolThisYear,
@@ -88,6 +92,7 @@ class ReserveLedger {
   static const empty = ReserveLedger._(
     years: [],
     closings: [],
+    changes: [],
     days: [],
     currentYear: null,
     schoolThisYear: 0,
@@ -101,6 +106,7 @@ class ReserveLedger {
     required Map<DateTime, DayRecords> records,
     required DateTime now,
     List<YearClosing> closings = const [],
+    List<TargetChange> changes = const [],
     double cash = 0,
   }) {
     final today = DateTime(now.year, now.month, now.day);
@@ -162,6 +168,7 @@ class ReserveLedger {
     return ReserveLedger._(
       years: years,
       closings: closings,
+      changes: changes,
       days: days,
       currentYear: current,
       schoolThisYear: schoolThisYear,
@@ -183,6 +190,9 @@ class ReserveLedger {
       ? null
       : years.firstWhereOrNull(
           (y) => !y.end.isAfter(days.last.date) && !_isClosed(y));
+
+  List<TargetChange> changesOf(BusinessYear year) =>
+      changes.where((c) => c.yearId == year.id).toList();
 
   /// The closed year [date] falls in, if any.
   BusinessYear? closedYearOf(DateTime date) =>

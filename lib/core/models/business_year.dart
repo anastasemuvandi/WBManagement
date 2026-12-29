@@ -32,6 +32,13 @@ class BusinessYear {
   double get dailySchool => schoolTarget / days;
   double get dailySaving => savingTarget / days;
 
+  /// Whether [other] sets the same targets.
+  bool sameTargets(BusinessYear other) =>
+      start == other.start &&
+      businessValue == other.businessValue &&
+      schoolPercent == other.schoolPercent &&
+      savingPercent == other.savingPercent;
+
   bool contains(DateTime day) => !day.isBefore(start) && day.isBefore(end);
 
   factory BusinessYear.fromMap(Map<String, dynamic> map) => BusinessYear(

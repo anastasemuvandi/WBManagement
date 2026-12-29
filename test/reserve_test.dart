@@ -368,7 +368,8 @@ void main() {
           throwsArgumentError);
       await db.saveBusinessYear(year(DateTime(2028)));
       final first = (await db.getBusinessYears()).first;
-      await db.saveBusinessYear(year(DateTime(2026, 12, 1), id: first.id));
+      await db.saveBusinessYear(year(DateTime(2026, 12, 1), id: first.id),
+          now: DateTime(2026, 11));
       expect((await db.getBusinessYears()).map((y) => y.start),
           [DateTime(2026, 12, 1), DateTime(2028)]);
     });
@@ -415,9 +416,9 @@ void main() {
       expect(reserve.ledger.closings.single.toMap(), c.toMap());
       expect(reserve.ledger.reserve, closeTo(-110, 0.001));
 
-      final report = closingReport(y, c);
+      final report = closingReport(y, c, const []);
       expect(report.first.rows[1].$2, formatCurrency(100000));
-      final pdf = await PdfGenerator.generateYearClosing(y, c);
+      final pdf = await PdfGenerator.generateYearClosing(y, c, const []);
       expect(String.fromCharCodes(pdf.take(4)), '%PDF');
 
       // A closed year's targets are fixed until it is opened again.
@@ -426,6 +427,62 @@ void main() {
       expect(reserve.ledger.closings, isEmpty);
       expect(reserve.ledger.saving, closeTo(7300, 0.001));
       expect(await reserve.saveYear(y), isTrue);
+    });
+
+    test('once the year has started, changing it takes a reason', () async {
+      await fresh();
+      await db.saveBusinessYear(year(day1));
+      var now = DateTime(2026, 12, 31, 23, 59);
+      final reserve = ReserveProvider(now: () => now);
+      await reserve.load();
+      BusinessYear withSchool(double percent) {
+        final y = reserve.ledger.years.single;
+        return BusinessYear(
+            id: y.id,
+            start: y.start,
+            businessValue: y.businessValue,
+            schoolPercent: percent,
+            savingPercent: y.savingPercent,
+            setAt: y.setAt);
+      }
+
+      // Not started: free to change, and nothing to explain.
+      expect(await reserve.saveYear(withSchool(11)), isTrue);
+      expect(reserve.ledger.changes, isEmpty);
+
+      now = day1;
+      expect(await reserve.saveYear(withSchool(12)), isFalse);
+      expect(await reserve.saveYear(withSchool(12), reason: '  '), isFalse);
+      expect(reserve.ledger.years.single.schoolPercent, 11);
+      // Saved as it was: not a change.
+      expect(await reserve.saveYear(withSchool(11)), isTrue);
+      expect(reserve.ledger.changes, isEmpty);
+
+      expect(await reserve.saveYear(withSchool(12), reason: ' New school '),
+          isTrue);
+      final y = reserve.ledger.years.single;
+      expect(y.schoolPercent, 12);
+      final change = reserve.ledger.changesOf(y).single;
+      expect(change.reason, 'New school');
+      expect(change.changedAt, day1);
+      expect(change.lines, ['School fees: from 11% to 12%']);
+
+      final c = YearClosing.of(y, reserve.ledger, closedAt: now, valueAtEnd: 1);
+      expect(closingReport(y, c, [change]).last.rows.first.$1,
+          'Reason: New school');
+      expect(await PdfGenerator.generateYearClosing(y, c, [change]),
+          isNotEmpty);
+    });
+
+    test('records of version 1.2.8 upgrade, and are kept', () async {
+      await fresh();
+      await db.saveBusinessYear(year(day1));
+      final raw = await db.database;
+      await raw.execute('DROP TABLE target_changes');
+      await raw.execute('PRAGMA user_version = 23');
+      await db.close();
+      expect(await db.getTargetChanges(), isEmpty);
+      expect(await db.getBusinessYears(), hasLength(1));
     });
 
     test('records from before closings upgrade', () async {
@@ -492,6 +549,34 @@ void main() {
       expect(saved.businessValue, 100000);
       expect(saved.schoolPercent, 10);
       expect(saved.savingPercent, 25);
+
+      // It started today, so it is locked from here on.
+      await tester.tap(find.text('open'));
+      await settle(tester);
+      expect(find.text('Save Targets'), findsNothing);
+      expect(
+          tester
+              .widget<TextFormField>(find.byType(TextFormField).first)
+              .enabled,
+          isFalse);
+      await tester.tap(find.text('Change with a Reason'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).first, '15');
+      await tester.tap(find.text('Save Targets'));
+      await settle(tester);
+      expect(find.text('Say why the targets change during the year'),
+          findsOneWidget);
+      expect(reserve.ledger.years.single.schoolPercent, 10);
+      await tester.enterText(find.byType(TextFormField).last, 'Fees went up');
+      await tester.tap(find.text('Save Targets'));
+      await settle(tester);
+      expect(find.byType(TargetsScreen), findsNothing);
+      expect(reserve.ledger.years.single.schoolPercent, 15);
+      await tester.tap(find.text('open'));
+      await settle(tester);
+      expect(find.text('Fees went up'), findsOneWidget);
+      expect(find.textContaining('School fees: from 10% to 15%'),
+          findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

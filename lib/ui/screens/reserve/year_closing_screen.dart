@@ -136,7 +136,10 @@ class _YearClosingScreenState extends State<YearClosingScreen> {
   }
 
   Future<void> _print(YearClosing closing) async {
-    final pdf = await PdfGenerator.generateYearClosing(widget.year, closing);
+    final changes =
+        context.read<ReserveProvider>().ledger.changesOf(widget.year);
+    final pdf = await PdfGenerator.generateYearClosing(
+        widget.year, closing, changes);
     await Printing.layoutPdf(
       onLayout: (_) => Future.value(pdf),
       name: 'Business_year_${widget.year.start.year}',
@@ -144,7 +147,8 @@ class _YearClosingScreenState extends State<YearClosingScreen> {
   }
 
   List<Widget> _report(YearClosing c) => [
-        for (final section in closingReport(widget.year, c)) ...[
+        for (final section in closingReport(widget.year, c,
+            context.read<ReserveProvider>().ledger.changesOf(widget.year))) ...[
           SectionHeader(title: section.title.toUpperCase()),
           Card(
             child: Padding(

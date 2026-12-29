@@ -18,6 +18,7 @@ import '../models/asset.dart';
 import '../models/business_standing.dart';
 import '../models/business_year.dart';
 import '../models/reserve_ledger.dart';
+import '../models/target_change.dart';
 import '../models/year_closing.dart';
 import '../models/cash_account.dart';
 import '../models/cash_transaction.dart';
@@ -324,6 +325,7 @@ class DatabaseHelper {
     await _createFamilyTables(db);
     await _createBusinessYearsTable(db);
     await _createYearClosingsTable(db);
+    await _createTargetChangesTable(db);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -565,6 +567,7 @@ class DatabaseHelper {
     }
     if (oldVersion < 22) await _createBusinessYearsTable(db);
     if (oldVersion < 23) await _createYearClosingsTable(db);
+    if (oldVersion < 24) await _createTargetChangesTable(db);
   }
 
   /// The targets set for each business year.
@@ -596,6 +599,25 @@ class DatabaseHelper {
           school_left REAL NOT NULL,
           saving_left REAL NOT NULL,
           reserve_left REAL NOT NULL,
+          FOREIGN KEY (year_id) REFERENCES business_years(id)
+        )
+      ''');
+
+  /// Changes to the targets of a year already started, and why.
+  Future<void> _createTargetChangesTable(Database db) => db.execute('''
+        CREATE TABLE IF NOT EXISTS target_changes (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          year_id INTEGER NOT NULL,
+          changed_at TEXT NOT NULL,
+          reason TEXT NOT NULL,
+          old_start TEXT NOT NULL,
+          old_value REAL NOT NULL,
+          old_school REAL NOT NULL,
+          old_saving REAL NOT NULL,
+          new_start TEXT NOT NULL,
+          new_value REAL NOT NULL,
+          new_school REAL NOT NULL,
+          new_saving REAL NOT NULL,
           FOREIGN KEY (year_id) REFERENCES business_years(id)
         )
       ''');
@@ -1921,14 +1943,23 @@ class DatabaseHelper {
     await db.delete('year_closings', where: 'id = ?', whereArgs: [id]);
   }
 
-  /// Saves the year, new or changed. Fails when it overlaps another, or is
-  /// closed.
-  Future<void> saveBusinessYear(BusinessYear year) async {
+  Future<List<TargetChange>> getTargetChanges() async {
     final db = await database;
+    final rows = await db.query('target_changes', orderBy: 'id ASC');
+    return rows.map(TargetChange.fromMap).toList();
+  }
+
+  /// Saves the year, new or changed. Fails when it overlaps another, or is
+  /// closed. Once it has started at [now], changing it takes a [reason],
+  /// which is kept with what changed.
+  Future<void> saveBusinessYear(BusinessYear year,
+      {String? reason, DateTime? now}) async {
+    final db = await database;
+    final at = now ?? DateTime.now();
     await db.transaction((txn) async {
-      final others = (await txn.query('business_years'))
-          .map(BusinessYear.fromMap)
-          .where((y) => y.id != year.id);
+      final years =
+          (await txn.query('business_years')).map(BusinessYear.fromMap);
+      final others = years.where((y) => y.id != year.id);
       if (others.any(
           (y) => y.start.isBefore(year.end) && year.start.isBefore(y.end))) {
         throw ArgumentError('Overlaps another business year');
@@ -1941,6 +1972,23 @@ class DatabaseHelper {
       if (year.id == null) {
         await txn.insert('business_years', year.toMap());
       } else {
+        final before = years.firstWhere((y) => y.id == year.id);
+        if (before.sameTargets(year)) return;
+        if (!before.start.isAfter(at)) {
+          final why = reason?.trim() ?? '';
+          if (why.isEmpty) {
+            throw ArgumentError('Changing a started year takes a reason');
+          }
+          await txn.insert(
+              'target_changes',
+              TargetChange(
+                yearId: year.id!,
+                changedAt: at,
+                reason: why,
+                before: before,
+                after: year,
+              ).toMap());
+        }
         await txn.update('business_years', year.toMap(),
             where: 'id = ?', whereArgs: [year.id]);
       }
@@ -2012,6 +2060,7 @@ class DatabaseHelper {
           ))),
       now: now,
       closings: await getYearClosings(),
+      changes: await getTargetChanges(),
       cash: await getTotalCashBalance(),
     );
   }
@@ -2022,6 +2071,7 @@ class DatabaseHelper {
     final db = await database;
     await db.transaction((txn) async {
       for (final table in [
+        'target_changes',
         'year_closings',
         'business_years',
         'family_budgets',
