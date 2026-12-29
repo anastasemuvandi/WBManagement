@@ -24,6 +24,18 @@ void main() {
     expect((b.realUnitPrice, b.roundingDifference), (3000, 0));
   });
 
+  test('every product divides by the same total of all products', () {
+    const costing = PurchaseCosting(lines: [
+      PurchaseLine(paidQuantity: 100, unitPrice: 3000, realQuantity: 100),
+      PurchaseLine(paidQuantity: 50, unitPrice: 2000, realQuantity: 50),
+      PurchaseLine(paidQuantity: 20, unitPrice: 5000, realQuantity: 25),
+    ], expenses: 50000);
+
+    expect(costing.goodsTotal, 500000);
+    expect(costing.costed.map((c) => c.expenseShare), [30000, 10000, 10000]);
+    expect(costing.costed.map((c) => c.realUnitPrice), [3300, 2200, 4400]);
+  });
+
   test('rounding down leaves a positive difference', () {
     const costing = PurchaseCosting(lines: [
       PurchaseLine(paidQuantity: 100, unitPrice: 3000, realQuantity: 110),
@@ -96,6 +108,11 @@ void main() {
     expect(find.text('0 RWF'), findsOneWidget);
     expect(find.text('3,000 RWF'), findsOneWidget);
     expect(find.text('480,000 RWF'), findsOneWidget);
+    expect(find.text('= 80,000 × 300,000 ÷ 400,000'), findsOneWidget);
+    expect(find.text('= 80,000 × 100,000 ÷ 400,000'), findsOneWidget);
+    // Under the products, and again with the results.
+    expect(find.text('Total paid for all products'), findsNWidgets(2));
+    expect(find.text('400,000 RWF'), findsNWidgets(2));
 
     // Removing the first of each leaves the second with its own figures.
     await tester.tap(find.byTooltip('Remove expense').first);
@@ -104,6 +121,18 @@ void main() {
     expect(find.text('Real unit price'), findsOneWidget);
     // (100,000 + 30,000) / 40
     expect(find.text('3,250 RWF'), findsOneWidget);
+    expect(find.text('= 130,000 ÷ 40'), findsOneWidget);
+
+    // The last expense can go too, and another be added after.
+    await tester.tap(find.byTooltip('Remove expense'));
+    await tester.pumpAndSettle();
+    expect(field('Amount'), findsNothing);
+    expect(find.text('2,500 RWF'), findsOneWidget);
+    await tester.tap(find.text('Add expense'));
+    await tester.pump();
+    await tester.enterText(field('Amount'), '20000');
+    await tester.pump();
+    expect(find.text('3,000 RWF'), findsOneWidget);
   });
 
   testWidgets('leaving asks before losing what was typed', (tester) async {

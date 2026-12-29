@@ -160,6 +160,12 @@ class _PurchaseCalculatorScreenState extends State<PurchaseCalculatorScreen> {
                 icon: const Icon(Icons.add),
                 label: const Text('Add product'),
               ),
+              const SizedBox(height: 8),
+              _AmountRow(
+                  'Total paid for all products',
+                  formatCurrency(
+                      _products.fold(0.0, (sum, p) => sum + p.total)),
+                  bold: true),
               const SizedBox(height: 16),
               const SectionHeader(title: '2. EXPENSES'),
               for (final e in _expenses) _expenseRow(e),
@@ -173,6 +179,8 @@ class _PurchaseCalculatorScreenState extends State<PurchaseCalculatorScreen> {
                   bold: true),
               const SizedBox(height: 16),
               const SectionHeader(title: '3. REAL UNIT PRICES'),
+              const _Formula(),
+              const SizedBox(height: 12),
               ..._results(),
             ],
           ),
@@ -283,12 +291,11 @@ class _PurchaseCalculatorScreenState extends State<PurchaseCalculatorScreen> {
               onChanged: _changed,
             ),
           ),
-          if (_expenses.length > 1)
-            IconButton(
-              icon: const Icon(Icons.delete_outline),
-              tooltip: 'Remove expense',
-              onPressed: () => _remove(_expenses, e, e.dispose),
-            ),
+          IconButton(
+            icon: const Icon(Icons.delete_outline),
+            tooltip: 'Remove expense',
+            onPressed: () => _remove(_expenses, e, e.dispose),
+          ),
         ],
       ),
     );
@@ -332,6 +339,13 @@ class _PurchaseCalculatorScreenState extends State<PurchaseCalculatorScreen> {
                     'Total paid', formatCurrency(costed[i].line.total)),
                 _AmountRow('Share of expenses',
                     formatCurrency(costed[i].expenseShare)),
+                // Every product divides by the same total of all products.
+                Text(
+                  '= ${formatAmountInput(costing.expenses)} × '
+                  '${formatAmountInput(costed[i].line.total)} ÷ '
+                  '${formatAmountInput(costing.goodsTotal)}',
+                  style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                ),
                 _AmountRow('New total', formatCurrency(costed[i].newTotal)),
                 _AmountRow('Real items',
                     '${formatAmountInput(costed[i].line.realQuantity.toDouble())} pcs'),
@@ -342,6 +356,11 @@ class _PurchaseCalculatorScreenState extends State<PurchaseCalculatorScreen> {
                   bold: true,
                   color: AppTheme.primaryColor,
                 ),
+                Text(
+                  '= ${formatAmountInput(costed[i].newTotal)} ÷ '
+                  '${formatAmountInput(costed[i].line.realQuantity.toDouble())}',
+                  style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                ),
                 _AmountRow('Total at this price',
                     formatCurrency(costed[i].roundedTotal.toDouble())),
                 _DifferenceRow(costed[i].roundingDifference),
@@ -349,7 +368,8 @@ class _PurchaseCalculatorScreenState extends State<PurchaseCalculatorScreen> {
             ),
           ),
         ),
-      _AmountRow('All products', formatCurrency(costing.goodsTotal)),
+      _AmountRow('Total paid for all products',
+          formatCurrency(costing.goodsTotal)),
       _AmountRow('All expenses', formatCurrency(costing.expenses)),
       _AmountRow('Whole purchase', formatCurrency(costing.grandTotal),
           bold: true),
@@ -367,6 +387,51 @@ class _PurchaseCalculatorScreenState extends State<PurchaseCalculatorScreen> {
       ),
     ];
   }
+}
+
+/// The steps from what was paid to the real unit price.
+class _Formula extends StatelessWidget {
+  const _Formula();
+
+  static const _steps = [
+    ('Total paid', 'Items paid for × Unit price'),
+    (
+      'Share of expenses',
+      'Total expenses × Total paid ÷ Total paid for all products'
+    ),
+    ('New total', 'Total paid + Share of expenses'),
+    ('Real unit price', 'New total ÷ Real items to add in stock'),
+  ];
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppTheme.infoColor.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Formula for each product',
+                style: TextStyle(
+                    fontWeight: FontWeight.bold, color: AppTheme.infoColor)),
+            for (final (i, (name, formula)) in _steps.indexed)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text.rich(
+                  TextSpan(children: [
+                    TextSpan(
+                        text: '${i + 1}. $name',
+                        style: const TextStyle(fontWeight: FontWeight.w600)),
+                    TextSpan(text: ' = $formula'),
+                  ]),
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ),
+          ],
+        ),
+      );
 }
 
 /// What rounding the unit price left out, highlighted by its sign.
