@@ -23,6 +23,11 @@ class SaleItem {
     this.unitCost,
   });
 
+  /// What the pieces sold for above their purchase cost, negative for a loss.
+  /// Null when that cost was not recorded.
+  double? get profit =>
+      unitCost == null ? null : lineTotal - quantity * unitCost!;
+
   SaleItem copyWith({
     int? id,
     int? saleId,

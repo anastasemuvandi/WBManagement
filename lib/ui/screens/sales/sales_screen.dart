@@ -15,6 +15,7 @@ import '../../widgets/confirmation_dialog.dart';
 import '../../widgets/closed_year.dart';
 import '../../widgets/due_date.dart';
 import '../../widgets/period_bar.dart';
+import '../../widgets/profit.dart';
 import '../../widgets/sale_status.dart';
 import '../../widgets/section_header.dart';
 import 'create_sale_screen.dart';
@@ -63,6 +64,7 @@ class _SalesScreenState extends State<SalesScreen> {
       appBar: AppBar(
         title: const Text('Sales'),
         actions: [
+          const ProfitToggle(),
           TextButton.icon(
             onPressed: () => setState(() => _byCustomer = !_byCustomer),
             icon: Icon(
@@ -130,6 +132,7 @@ class _SalesScreenState extends State<SalesScreen> {
       _Filter.owed => owed,
     };
     final all = SaleGroup('', shown);
+    final showProfit = provider.showProfits;
     final byMonth = searching || _goesByMonth(selection);
 
     // Built one by one as they come into view, however many there are.
@@ -216,18 +219,32 @@ class _SalesScreenState extends State<SalesScreen> {
                 g,
                 // Stays open while scrolled out of view.
                 key: PageStorageKey(g.title),
-                tile: (e) => _tile(context, e, showCustomer: false),
+                showProfit: showProfit,
+                tile: (e) => _tile(context, e,
+                    showCustomer: false, showProfit: showProfit),
               ),
       ] else
         for (final g
             in salesByDate(shown, DateTime.now(), monthly: byMonth)) ...[
           () => Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: SectionHeader(
-                    title: '${g.title}  ·  ${formatCurrency(g.total)}'),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SectionHeader(
+                          title:
+                              '${g.title}  ·  ${formatCurrency(g.total)}'),
+                    ),
+                    if (showProfit && g.profit != null) ...[
+                      const SizedBox(width: 8),
+                      ProfitText(g.profit),
+                    ],
+                  ],
+                ),
               ),
           for (final e in g.entries)
-            () => Card(child: _tile(context, e, showDate: byMonth)),
+            () => Card(child: _tile(context, e,
+                    showDate: byMonth, showProfit: showProfit)),
         ],
     ];
     return ListView.builder(
@@ -240,11 +257,14 @@ class _SalesScreenState extends State<SalesScreen> {
   }
 
   Widget _tile(BuildContext context, SaleEntry entry,
-          {bool showCustomer = true, bool showDate = true}) =>
+          {bool showCustomer = true,
+          bool showDate = true,
+          required bool showProfit}) =>
       _SaleTile(
         entry: entry,
         showCustomer: showCustomer,
         showDate: showDate,
+        showProfit: showProfit,
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(
@@ -321,9 +341,11 @@ class _Total extends StatelessWidget {
 /// What a customer bought and still owes; opened, each of their sales.
 class _CustomerCard extends StatelessWidget {
   final SaleGroup group;
+  final bool showProfit;
   final Widget Function(SaleEntry) tile;
 
-  const _CustomerCard(this.group, {super.key, required this.tile});
+  const _CustomerCard(this.group,
+      {super.key, required this.showProfit, required this.tile});
 
   @override
   Widget build(BuildContext context) {
@@ -350,9 +372,16 @@ class _CustomerCard extends StatelessWidget {
         subtitle: Row(
           children: [
             Expanded(
-              child: Text(count == 1 ? '1 sale' : '$count sales',
-                  style:
-                      TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(count == 1 ? '1 sale' : '$count sales',
+                      style: TextStyle(
+                          fontSize: 12, color: Colors.grey.shade600)),
+                  if (showProfit && group.profit != null)
+                    ProfitText(group.profit),
+                ],
+              ),
             ),
             if (owing != null)
               Text('Owes ${formatCurrency(group.owed)}',
@@ -377,6 +406,7 @@ class _SaleTile extends StatelessWidget {
   final SaleEntry entry;
   final bool showCustomer;
   final bool showDate;
+  final bool showProfit;
   final VoidCallback onTap;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
@@ -385,6 +415,7 @@ class _SaleTile extends StatelessWidget {
     required this.entry,
     required this.showCustomer,
     required this.showDate,
+    required this.showProfit,
     required this.onTap,
     required this.onEdit,
     required this.onDelete,
@@ -456,6 +487,11 @@ class _SaleTile extends StatelessWidget {
                       ),
                     ],
                   ),
+                  if (showProfit)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: ProfitText(entry.profit),
+                    ),
                   DueDateText(
                       dueDate: entry.debt?.dueDate,
                       daysLeft: entry.debt?.daysLeft),

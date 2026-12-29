@@ -14,6 +14,16 @@ class SaleProvider extends ChangeNotifier {
   Map<int, List<SaleItem>> _items = {};
   bool _loading = false;
   String? _error;
+  bool _showProfits = false;
+
+  /// Whether the sales screens show profits. Never saved, so that they are
+  /// hidden from customers again each time the app starts.
+  bool get showProfits => _showProfits;
+
+  void toggleProfits() {
+    _showProfits = !_showProfits;
+    notifyListeners();
+  }
 
   List<Sale> get sales => _sales;
 

@@ -23,6 +23,19 @@ class SaleEntry {
   /// What came in for it, at the sale or as repayments since.
   double get received => sale.totalAmount - owed;
 
+  /// The gross profit on it, whether or not it is paid yet. Null when the
+  /// cost of any item is not known.
+  double? get profit {
+    if (items.isEmpty) return null;
+    var sum = 0.0;
+    for (final i in items) {
+      final p = i.profit;
+      if (p == null) return null;
+      sum += p;
+    }
+    return sum;
+  }
+
   bool get isSettled => owed == 0;
   bool get isOverdue => !isSettled && (debt?.isOverdue ?? false);
 
@@ -66,6 +79,12 @@ class SaleGroup {
   double get total => entries.fold(0, (sum, e) => sum + e.sale.totalAmount);
   double get received => entries.fold(0, (sum, e) => sum + e.received);
   double get owed => entries.fold(0, (sum, e) => sum + e.owed);
+
+  /// The gross profit on the sales where it is known, null when on none.
+  double? get profit {
+    final known = entries.map((e) => e.profit).nonNulls;
+    return known.isEmpty ? null : known.reduce((a, b) => a + b);
+  }
 }
 
 /// The [entries], latest first, by day or by month.

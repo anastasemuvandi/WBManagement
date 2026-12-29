@@ -25,6 +25,7 @@ void main() {
           String product = 'PINE PLANK',
           String? notes,
           double debt = 0,
+          double? cost,
           double? left,
           DateTime? due}) =>
       SaleEntry(
@@ -44,7 +45,8 @@ void main() {
               productName: product,
               quantity: 3,
               unitPrice: total / 3,
-              lineTotal: total),
+              lineTotal: total,
+              unitCost: cost),
         ],
         debt: left == null
             ? null
@@ -111,6 +113,21 @@ void main() {
       ('BOB', 130.0, 0.0),
       ('Walk-in', 950.0, 0.0),
     ]);
+  });
+
+  test('profit is what sales made above their purchase cost', () {
+    final gain = entry(day, 900, cost: 200);
+    final loss = entry(day, 300, cost: 150);
+    final unknown = entry(day, 500);
+    expect(gain.profit, 300);
+    expect(loss.profit, -150);
+    expect(unknown.profit, isNull);
+    expect(SaleGroup('', [gain, loss, unknown]).profit, 150);
+    expect(SaleGroup('', [unknown]).profit, isNull);
+    // One item of unknown cost leaves the whole sale unknown.
+    expect(
+        SaleEntry(gain.sale, items: [...gain.items, ...unknown.items]).profit,
+        isNull);
   });
 
   group('the screen', () {
@@ -196,6 +213,27 @@ void main() {
       expect(find.text('Owes 10,000 RWF'), findsOneWidget);
       expect(find.text('BOB'), findsNothing);
 
+      // Profits show only once asked for, on the sale's own screen too.
+      expect(find.textContaining('Profit'), findsNothing);
+      await tester.tap(find.byTooltip('Show gross profit'));
+      await tester.pumpAndSettle();
+      expect(find.text('Profit 25,000 RWF'), findsOneWidget);
+      expect(find.text('Profit 20,000 RWF'), findsOneWidget);
+      expect(find.text('Profit 5,000 RWF'), findsOneWidget);
+      await tester.tap(find.text('PINE PLANK × 4'));
+      await tester.pump();
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await tester.pumpAndSettle();
+      // The item and the whole sale.
+      expect(find.text('Profit 20,000 RWF'), findsNWidgets(2));
+      await tester.tap(find.byTooltip('Hide gross profit'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Profit'), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Profit'), findsNothing);
+
       await tester.tap(find.text('Still owed (1)'));
       await tester.pumpAndSettle();
       expect(find.text('EUGENIE'), findsOneWidget);
@@ -233,6 +271,10 @@ void main() {
       await tester.tap(find.text('BOB'));
       await tester.pumpAndSettle();
       expect(find.text('OAK BEAM × 7'), findsOneWidget);
+      await tester.tap(find.byTooltip('Show gross profit'));
+      await tester.pumpAndSettle();
+      // The customer and their one sale.
+      expect(find.text('Profit 35,000 RWF'), findsNWidgets(2));
       expect(tester.takeException(), isNull);
     });
   });

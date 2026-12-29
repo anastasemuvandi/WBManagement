@@ -10,6 +10,7 @@ import '../../../core/providers/receivable_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
 import '../../widgets/due_date.dart';
+import '../../widgets/profit.dart';
 import '../../widgets/sale_status.dart';
 import 'create_sale_screen.dart';
 
@@ -69,7 +70,10 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     final sale = _sale!;
+    final showProfit =
+        context.select<SaleProvider, bool>((p) => p.showProfits);
     final entry = SaleEntry(sale,
+        items: _items,
         debt: context
             .watch<ReceivableProvider>()
             .receivables
@@ -79,6 +83,7 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
       appBar: AppBar(
         title: Text('Invoice #${sale.id?.toString().padLeft(5, '0')}'),
         actions: [
+          const ProfitToggle(),
           IconButton(
             icon: const Icon(Icons.edit_outlined),
             tooltip: 'Edit Sale',
@@ -237,9 +242,9 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
                     ],
                   ),
                 ),
-                ..._items.asMap().entries.map((entry) {
-                  final i = entry.key;
-                  final item = entry.value;
+                ..._items.asMap().entries.map((row) {
+                  final i = row.key;
+                  final item = row.value;
                   return Column(
                     children: [
                       Padding(
@@ -249,8 +254,16 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
                           children: [
                             Expanded(
                                 flex: 4,
-                                child: Text(item.productName,
-                                    style: const TextStyle(fontSize: 13))),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  children: [
+                                    Text(item.productName,
+                                        style:
+                                            const TextStyle(fontSize: 13)),
+                                    if (showProfit) ProfitText(item.profit),
+                                  ],
+                                )),
                             Expanded(
                               flex: 1,
                               child: Text(
@@ -293,20 +306,35 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
                     borderRadius:
                         BorderRadius.vertical(bottom: Radius.circular(12)),
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      const Text('TOTAL',
-                          style: TextStyle(fontWeight: FontWeight.bold)),
-                      const SizedBox(width: 24),
-                      Text(
-                        formatCurrency(sale.totalAmount),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                          color: AppTheme.primaryColor,
-                        ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          const Text('TOTAL',
+                              style: TextStyle(fontWeight: FontWeight.bold)),
+                          const SizedBox(width: 24),
+                          Flexible(
+                            child: Text(
+                              formatCurrency(sale.totalAmount),
+                              textAlign: TextAlign.right,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16,
+                                color: AppTheme.primaryColor,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
+                      if (showProfit) ...[
+                        const SizedBox(height: 6),
+                        ProfitText(entry.profit, fontSize: 14),
+                        Text('Gross, before expenses',
+                            style: TextStyle(
+                                fontSize: 12, color: Colors.grey.shade600)),
+                      ],
                     ],
                   ),
                 ),
