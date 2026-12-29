@@ -10,6 +10,7 @@ import '../../widgets/debt_limit_card.dart';
 import '../../widgets/stat_card.dart';
 import '../../widgets/section_header.dart';
 import '../sales/create_sale_screen.dart';
+import '../inventory/purchase_calculator_screen.dart';
 import '../inventory/restock_screen.dart';
 import '../expenses/expense_form_screen.dart';
 import '../finance/payables_screen.dart';
@@ -407,6 +408,17 @@ class _QuickActions extends StatelessWidget {
                     context,
                     MaterialPageRoute(
                         builder: (_) => const ExpenseFormScreen()),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                _ActionBtn(
+                  label: 'Unit Price',
+                  icon: Icons.calculate_outlined,
+                  color: AppTheme.infoColor,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => const PurchaseCalculatorScreen()),
                   ),
                 ),
               ],
