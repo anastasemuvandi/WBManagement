@@ -4,10 +4,14 @@ import '../../../core/database/database_helper.dart' show failureText;
 import '../../../core/models/payable.dart';
 import '../../../core/models/payable_payment.dart';
 import '../../../core/providers/payable_provider.dart';
+import '../../../core/providers/receivable_provider.dart';
+import '../../../core/providers/sale_provider.dart';
 import '../../../core/providers/cash_account_provider.dart';
 import '../../../core/providers/dashboard_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
+import '../../widgets/confirmation_dialog.dart';
+import '../../widgets/correct_name_dialog.dart';
 import '../../widgets/due_date.dart';
 import '../../widgets/status_chip.dart';
 import '../../widgets/repayment_dialog.dart';
@@ -109,6 +113,54 @@ class _PayableDetailScreenState extends State<PayableDetailScreen> {
     }
   }
 
+  Future<void> _correctName(Payable payable) async {
+    final provider = context.read<PayableProvider>();
+    final parties = await provider.knownParties();
+    if (!mounted) return;
+    final name = await showCorrectNameDialog(context,
+        current: payable.creditorName, parties: parties);
+    if (name == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final sales = context.read<SaleProvider>();
+    final receivables = context.read<ReceivableProvider>();
+    final ok = await provider.renameCreditor(payable, name);
+    if (ok) {
+      sales.load();
+      receivables.load();
+    }
+    messenger.showSnackBar(SnackBar(
+        content:
+            Text(ok ? 'Name corrected' : 'Could not correct the name')));
+  }
+
+  Future<void> _delete(Payable payable) async {
+    final confirmed = await showConfirmationDialog(
+      context,
+      title: 'Delete Payable',
+      message: 'Delete this payable of '
+          '${formatCurrency(payable.originalAmount)} to '
+          '${payable.creditorName}?',
+      confirmLabel: 'Delete',
+      isDestructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    final provider = context.read<PayableProvider>();
+    final dashboard = context.read<DashboardProvider>();
+    final cashAccounts = context.read<CashAccountProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    if (await provider.deletePayable(payable.id!)) {
+      dashboard.load();
+      cashAccounts.load();
+      if (mounted) navigator.pop();
+    } else {
+      messenger.showSnackBar(SnackBar(
+        content:
+            Text(failureText(provider.error, 'Could not delete the payable')),
+      ));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Consumer<PayableProvider>(
@@ -129,6 +181,16 @@ class _PayableDetailScreenState extends State<PayableDetailScreen> {
           appBar: AppBar(
             title: Text(payable.creditorName),
             actions: [
+              IconButton(
+                icon: const Icon(Icons.edit_outlined),
+                tooltip: 'Correct Name',
+                onPressed: () => _correctName(payable),
+              ),
+              IconButton(
+                icon: const Icon(Icons.delete_outline),
+                tooltip: 'Delete Payable',
+                onPressed: () => _delete(payable),
+              ),
               if (!payable.isPaid)
                 IconButton(
                   icon: const Icon(Icons.add_circle_outline),

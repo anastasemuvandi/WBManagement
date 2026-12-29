@@ -1042,6 +1042,66 @@ class DatabaseHelper {
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
   }
 
+  /// Corrects the name [current] to [name]: on every receivable, payable,
+  /// sale and customer that has it, as a name is all that tells people apart.
+  /// With [unnamed], a receivable whose debtor had no name, only on it and
+  /// its sale.
+  Future<void> renameParty(String current, String name,
+      {Receivable? unnamed}) async {
+    final to = name.trim().toUpperCase();
+    if (to.isEmpty) throw ArgumentError('A name is needed');
+    final from = current.trim().toUpperCase();
+    if (to == from) return;
+    final db = await database;
+    await db.transaction((txn) async {
+      if (unnamed != null) {
+        await txn.update('receivables', {'debtor_name': to},
+            where: 'id = ?', whereArgs: [unnamed.id]);
+        if (unnamed.saleId != null) {
+          await txn.update('sales', {'customer_name': to},
+              where: 'id = ?', whereArgs: [unnamed.saleId]);
+        }
+        return;
+      }
+      for (final (table, column) in [
+        ('receivables', 'debtor_name'),
+        ('payables', 'creditor_name'),
+        ('sales', 'customer_name'),
+      ]) {
+        await txn.update(table, {column: to},
+            where: 'UPPER(TRIM($column)) = ?', whereArgs: [from]);
+      }
+      // The same customer once, unless their phones say they are two.
+      Future<List<Map<String, Object?>>> customers(String n) =>
+          txn.query('customers',
+              where: 'UPPER(TRIM(name)) = ?', whereArgs: [n], orderBy: 'id');
+      for (final old in await customers(from)) {
+        final phone = (old['phone'] as String?)?.trim() ?? '';
+        Map<String, Object?>? same;
+        for (final c in await customers(to)) {
+          final other = (c['phone'] as String?)?.trim() ?? '';
+          if (phone.isEmpty || other.isEmpty || phone == other) {
+            same ??= c;
+          }
+        }
+        if (same == null) {
+          await txn.update('customers', {'name': to},
+              where: 'id = ?', whereArgs: [old['id']]);
+          continue;
+        }
+        if (((same['phone'] as String?)?.trim() ?? '').isEmpty &&
+            phone.isNotEmpty) {
+          await txn.update('customers', {'phone': phone},
+              where: 'id = ?', whereArgs: [same['id']]);
+        }
+        await txn.update('sales', {'customer_id': same['id']},
+            where: 'customer_id = ?', whereArgs: [old['id']]);
+        await txn
+            .delete('customers', where: 'id = ?', whereArgs: [old['id']]);
+      }
+    });
+  }
+
   Future<int> insertReceivable(Receivable r) async {
     final db = await database;
     return db.insert('receivables', r.toMap());
@@ -1393,10 +1453,22 @@ class DatabaseHelper {
   Future<double> getTotalReceivablesBalance() async {
     final db = await database;
     final result = await db.rawQuery(
-      // Investments are capital placed, not debt owed to the business, so they
-      // stay out of the receivables total.
+      // Investments and business saving are capital placed, not debt owed to
+      // the business, so they stay out of the receivables total.
       "SELECT SUM(balance) as total FROM receivables "
-      "WHERE status != 'paid' AND category != 'investment'",
+      "WHERE status != 'paid' "
+      "AND category NOT IN ('investment', '$kBusinessSavingCategory')",
+    );
+    return (result.first['total'] as num?)?.toDouble() ?? 0;
+  }
+
+  /// The investments and business saving placed and not repaid yet.
+  Future<double> getTotalCapitalPlaced() async {
+    final db = await database;
+    final result = await db.rawQuery(
+      "SELECT SUM(balance) as total FROM receivables "
+      "WHERE status != 'paid' "
+      "AND category IN ('investment', '$kBusinessSavingCategory')",
     );
     return (result.first['total'] as num?)?.toDouble() ?? 0;
   }
@@ -1504,6 +1576,7 @@ class DatabaseHelper {
         FROM receivables r WHERE r.date < ?1
       ''', [at]);
       var saleDebts = 0.0, otherDebts = 0.0, investments = 0.0;
+      var savingPlaced = 0.0;
       var investmentCount = 0;
       for (final r in receivableRows) {
         final owed = number(r['owed']);
@@ -1514,6 +1587,8 @@ class DatabaseHelper {
           case 'investment':
             investments += owed;
             investmentCount++;
+          case kBusinessSavingCategory:
+            savingPlaced += owed;
           default:
             otherDebts += owed;
         }
@@ -1558,6 +1633,7 @@ class DatabaseHelper {
         productCount: productCount,
         saleDebts: saleDebts,
         otherDebts: otherDebts,
+        savingPlaced: savingPlaced,
         investments: investments,
         investmentCount: investmentCount,
         assetValue: assetValue,

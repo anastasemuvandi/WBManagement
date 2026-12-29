@@ -1,20 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../../core/database/database_helper.dart' show failureText;
 import '../../../core/constants.dart';
 import '../../../core/models/payable.dart';
 import '../../../core/providers/cash_account_provider.dart';
 import '../../../core/providers/payable_provider.dart';
 import '../../../core/providers/dashboard_provider.dart';
 import '../../../core/utils/formatters.dart';
-import '../../../ui/theme/app_theme.dart';
 import '../../widgets/amount_field.dart';
+import '../../widgets/debt_list.dart';
 import '../../widgets/due_date.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/party_name_field.dart';
 import '../../widgets/payment_split.dart';
-import '../../widgets/status_chip.dart';
-import '../../widgets/confirmation_dialog.dart';
 import 'payable_detail_screen.dart';
 
 class PayablesScreen extends StatelessWidget {
@@ -27,73 +24,63 @@ class PayablesScreen extends StatelessWidget {
         if (provider.loading) {
           return const Center(child: CircularProgressIndicator());
         }
-        // Overdue first, each part latest first.
-        final payables = [
-          ...provider.payables.where((p) => p.isOverdue),
-          ...provider.payables.where((p) => !p.isOverdue),
-        ];
+        double sum(bool Function(Payable p) test) => provider.openPayables
+            .where(test)
+            .fold(0, (sum, p) => sum + p.balance);
+        List<DebtEntry> entries(String reason) => [
+              for (final p in provider.payables)
+                // A reason no longer known is shown as Other.
+                if ((kPayableReasons.containsKey(p.reason)
+                        ? p.reason
+                        : 'other') ==
+                    reason)
+                  DebtEntry(
+                    id: p.id,
+                    name: p.creditorName,
+                    phone: p.creditorPhone,
+                    detail: p.description ?? p.reasonLabel,
+                    date: p.dateIncurred,
+                    dueDate: p.dueDate,
+                    daysLeft: p.daysLeft,
+                    original: p.originalAmount,
+                    paid: p.amountPaid,
+                    balance: p.balance,
+                    isPaid: p.isPaid,
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) =>
+                              PayableDetailScreen(payableId: p.id!)),
+                    ),
+                  ),
+            ];
 
         return Scaffold(
-          body: Column(
-            children: [
-              if (provider.openPayables.isNotEmpty)
-                Container(
-                  color: AppTheme.debtColor.withValues(alpha: 0.08),
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 16, vertical: 12),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.warning_outlined,
-                          size: 16, color: AppTheme.debtColor),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'You owe: ${formatCurrency(provider.totalOutstanding)} to ${provider.openPayables.length} creditor(s)',
-                          style: const TextStyle(
-                              color: AppTheme.debtColor,
-                              fontWeight: FontWeight.w500),
-                        ),
+          body: provider.payables.isEmpty
+              ? const EmptyState(
+                  icon: Icons.call_made_outlined,
+                  title: 'No payables',
+                  subtitle: 'Record money owed to suppliers',
+                )
+              : DebtList(
+                  totals: [
+                    (label: 'You owe', amount: provider.totalOutstanding),
+                    (label: 'Overdue', amount: sum((p) => p.isOverdue)),
+                    (
+                      label: 'Due in 7 days',
+                      amount: sum((p) =>
+                          !p.isOverdue && (p.daysLeft ?? 8) <= 7)
+                    ),
+                  ],
+                  sections: [
+                    for (final e in kPayableReasons.entries)
+                      (
+                        title: e.value.label.toUpperCase(),
+                        entries: entries(e.key)
                       ),
-                    ],
-                  ),
+                  ],
+                  nothingOpen: 'You owe nothing',
                 ),
-              Expanded(
-                child: provider.payables.isEmpty
-                    ? const EmptyState(
-                        icon: Icons.call_made_outlined,
-                        title: 'No payables',
-                        subtitle: 'Record money owed to suppliers',
-                      )
-                    : ListView.separated(
-                        padding: const EdgeInsets.all(16),
-                        itemCount: payables.length,
-                        separatorBuilder: (_, __) =>
-                            const SizedBox(height: 4),
-                        itemBuilder: (ctx, i) {
-                          // Capture the payable now: the provider list is
-                          // live, so re-indexing it inside the callbacks can
-                          // open — or delete — a different row after a
-                          // refresh.
-                          final payable = payables[i];
-                          return _PayableTile(
-                            payable: payable,
-                            onTap: payable.id == null
-                                ? () {}
-                                : () => Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => PayableDetailScreen(
-                                          payableId: payable.id!,
-                                        ),
-                                      ),
-                                    ),
-                            onDelete: () => _delete(context, payable, provider),
-                          );
-                        },
-                      ),
-              ),
-            ],
-          ),
           floatingActionButton: FloatingActionButton(
             heroTag: 'payable_fab',
             onPressed: () => _showAddDialog(context),
@@ -295,137 +282,5 @@ class PayablesScreen extends StatelessWidget {
           ? 'Payable to ${payable.creditorName} added'
           : 'Could not add the payable'),
     ));
-  }
-
-  Future<void> _delete(
-      BuildContext context, Payable payable, PayableProvider provider) async {
-    final confirmed = await showConfirmationDialog(
-      context,
-      title: 'Delete Payable',
-      message:
-          'Delete this payable of ${formatCurrency(payable.originalAmount)} to ${payable.creditorName}?',
-      confirmLabel: 'Delete',
-      isDestructive: true,
-    );
-    if (confirmed && context.mounted) {
-      final dashboard = context.read<DashboardProvider>();
-      final cashAccounts = context.read<CashAccountProvider>();
-      final messenger = ScaffoldMessenger.of(context);
-      if (await provider.deletePayable(payable.id!)) {
-        dashboard.load();
-        cashAccounts.load();
-      } else {
-        messenger.showSnackBar(SnackBar(
-          content: Text(
-              failureText(provider.error, 'Could not delete the payable')),
-        ));
-      }
-    }
-  }
-}
-
-class _PayableTile extends StatelessWidget {
-  final Payable payable;
-  final VoidCallback onTap;
-  final VoidCallback onDelete;
-
-  const _PayableTile({
-    required this.payable,
-    required this.onTap,
-    required this.onDelete,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final p = payable;
-    return Card(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              CircleAvatar(
-                backgroundColor: AppTheme.debtColor.withValues(alpha: 0.1),
-                child: Text(
-                  p.creditorName.isNotEmpty
-                      ? p.creditorName[0].toUpperCase()
-                      : '?',
-                  style: const TextStyle(
-                    color: AppTheme.debtColor,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            p.creditorName,
-                            style: const TextStyle(
-                                fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                        StatusChip(status: p.status),
-                      ],
-                    ),
-                    Text(
-                      p.description != null
-                          ? '${p.reasonLabel}  ·  ${p.description}'
-                          : p.reasonLabel,
-                        style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.grey.shade500),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    const SizedBox(height: 4),
-                    Text(
-                      formatDate(p.dateIncurred),
-                      style: TextStyle(
-                          fontSize: 11,
-                          color: Colors.grey.shade400),
-                    ),
-                    DueDateText(dueDate: p.dueDate, daysLeft: p.daysLeft),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    formatCurrency(p.balance),
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color:
-                          p.isPaid ? AppTheme.cashColor : AppTheme.debtColor,
-                    ),
-                  ),
-                  Text(
-                    'of ${formatCurrency(p.originalAmount)}',
-                    style: TextStyle(
-                        fontSize: 10,
-                        color: Colors.grey.shade500),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline,
-                        size: 16, color: Colors.grey),
-                    onPressed: onDelete,
-                    constraints: const BoxConstraints(),
-                    padding: const EdgeInsets.only(top: 4),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 }

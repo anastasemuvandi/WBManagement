@@ -147,6 +147,20 @@ class PayableProvider extends ChangeNotifier {
     }
   }
 
+  /// Corrects the name of the creditor of [payable] to [name], wherever it is
+  /// written that way. Callers reload the sale and receivable providers.
+  Future<bool> renameCreditor(Payable payable, String name) async {
+    try {
+      await _db.renameParty(payable.creditorName, name);
+    } catch (e) {
+      _error = e.toString();
+      notifyListeners();
+      return false;
+    }
+    await load();
+    return true;
+  }
+
   /// The cached payable with [id], or null when it is not in memory.
   Payable? payableById(int id) {
     final idx = _payables.indexWhere((p) => p.id == id);

@@ -50,6 +50,15 @@ class Receivable {
   /// tracked apart from the receivables (debt) totals.
   bool get isInvestment => category == 'investment';
 
+  /// Business saving placed somewhere, also not money a debtor owes.
+  bool get isSaving => category == kBusinessSavingCategory;
+
+  /// Money somebody owes the business.
+  bool get isDebt => !isInvestment && !isSaving;
+
+  /// A sale on credit to somebody whose name was not taken.
+  bool get isUnnamed => debtorName.trim().toUpperCase() == 'UNKNOWN';
+
   bool get isOpen => status == 'open';
   bool get isPartial => status == 'partial';
   bool get isPaid => status == 'paid';

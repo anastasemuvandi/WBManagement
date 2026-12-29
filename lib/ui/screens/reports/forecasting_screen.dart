@@ -49,6 +49,7 @@ class _ForecastingScreenState extends State<ForecastingScreen> {
       final stockVal = await _db.getTotalStockValue();
       final assetVal = await _db.getTotalAssetValue();
       final receivables = await _db.getTotalReceivablesBalance();
+      final placed = await _db.getTotalCapitalPlaced();
       final payables = await _db.getTotalPayablesBalance();
       // Cash, MoMo and bank, as in Finance → Accounts.
       final accounts = await _db.getTotalCashBalance();
@@ -59,6 +60,7 @@ class _ForecastingScreenState extends State<ForecastingScreen> {
         stockValue: stockVal,
         cashPosition: accounts,
         receivablesBalance: receivables,
+        capitalPlaced: placed,
         assetValue: assetVal,
         payablesBalance: payables,
         projectedNetProfit: projectedProfit,
@@ -546,7 +548,7 @@ class _BusinessValueCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'Formula: Stock Value + Account Balances + Receivables + Assets − Payables + Projected Profit',
+              'Formula: Stock Value + Account Balances + Receivables + Investments & Saving + Assets − Payables + Projected Profit',
               style: TextStyle(
                   fontSize: 11, color: Colors.grey.shade600),
             ),

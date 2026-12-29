@@ -117,6 +117,7 @@ class _BusinessStandingScreenState extends State<BusinessStandingScreen> {
       otherDebts: debts
           .where((r) => r.category != 'sale')
           .fold(0, (s, r) => s + r.balance),
+      savingPlaced: _receivables.totalSavings,
       investments: _receivables.totalInvestments,
       investmentCount: _receivables.openInvestments.length,
       assetValue: _assets.totalCurrentValue,
@@ -218,7 +219,7 @@ class _BusinessStandingScreenState extends State<BusinessStandingScreen> {
             if (s.saleDebts > 0)
               _Row(label: 'From debt sales', value: s.saleDebts),
             if (s.otherDebts > 0)
-              _Row(label: 'Advances, loans & saving placed', value: s.otherDebts),
+              _Row(label: 'Advances & loans given', value: s.otherDebts),
             if (s.receivables <= 0)
               const _EmptyRow(label: 'Nothing outstanding'),
           ],
@@ -226,6 +227,17 @@ class _BusinessStandingScreenState extends State<BusinessStandingScreen> {
           showTotal: s.saleDebts > 0 && s.otherDebts > 0,
         ),
         const SizedBox(height: 12),
+        if (s.savingPlaced > 0) ...[
+          _Section(
+            title: 'BUSINESS SAVING',
+            icon: Icons.account_balance_outlined,
+            color: Colors.indigo,
+            rows: [_Row(label: 'Saving placed', value: s.savingPlaced)],
+            total: s.savingPlaced,
+            showTotal: false,
+          ),
+          const SizedBox(height: 12),
+        ],
         if (s.investmentCount > 0) ...[
           _Section(
             title: 'INVESTMENTS',

@@ -204,6 +204,8 @@ class ForecastingEngine {
     required double stockValue,
     required double cashPosition,
     required double receivablesBalance,
+    // Investments and business saving.
+    double capitalPlaced = 0,
     required double assetValue,
     required double payablesBalance,
     required double projectedNetProfit,
@@ -211,6 +213,7 @@ class ForecastingEngine {
     return stockValue +
         cashPosition +
         receivablesBalance +
+        capitalPlaced +
         assetValue -
         payablesBalance +
         projectedNetProfit;

@@ -5,9 +5,12 @@ import '../../../core/models/receivable_payment.dart';
 import '../../../core/providers/cash_account_provider.dart';
 import '../../../core/providers/receivable_provider.dart';
 import '../../../core/providers/dashboard_provider.dart';
+import '../../../core/providers/payable_provider.dart';
+import '../../../core/providers/sale_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
 import '../../widgets/due_date.dart';
+import '../../widgets/correct_name_dialog.dart';
 import '../../widgets/status_chip.dart';
 import '../../widgets/repayment_dialog.dart';
 
@@ -107,6 +110,28 @@ class _ReceivableDetailScreenState
     }
   }
 
+  Future<void> _correctName(Receivable receivable) async {
+    final provider = context.read<ReceivableProvider>();
+    final parties = await provider.knownParties();
+    if (!mounted) return;
+    final name = await showCorrectNameDialog(context,
+        current: receivable.debtorName,
+        unnamed: receivable.isUnnamed,
+        parties: parties);
+    if (name == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final sales = context.read<SaleProvider>();
+    final payables = context.read<PayableProvider>();
+    final ok = await provider.renameDebtor(receivable, name);
+    if (ok) {
+      sales.load();
+      payables.load();
+    }
+    messenger.showSnackBar(SnackBar(
+        content:
+            Text(ok ? 'Name corrected' : 'Could not correct the name')));
+  }
+
   @override
   Widget build(BuildContext context) {
     return Consumer<ReceivableProvider>(
@@ -127,6 +152,11 @@ class _ReceivableDetailScreenState
           appBar: AppBar(
             title: Text(receivable.debtorName),
             actions: [
+              IconButton(
+                icon: const Icon(Icons.edit_outlined),
+                tooltip: 'Correct Name',
+                onPressed: () => _correctName(receivable),
+              ),
               if (!receivable.isPaid)
                 IconButton(
                   icon: const Icon(Icons.add_circle_outline),
@@ -190,14 +220,17 @@ class _ReceivableDetailScreenState
                       const SizedBox(height: 8),
                       Row(
                         children: [
-                          Text(
-                            'Since ${formatDate(receivable.date)}',
-                            style: TextStyle(
-                                color: Colors.grey.shade500,
-                                fontSize: 12),
+                          Expanded(
+                            child: Text(
+                              '${receivable.categoryLabel}  ·  '
+                              '${formatDate(receivable.date)}',
+                              style: TextStyle(
+                                  color: Colors.grey.shade500,
+                                  fontSize: 12),
+                            ),
                           ),
                           if (receivable.debtorPhone?.isNotEmpty == true) ...[
-                            const Spacer(),
+                            const SizedBox(width: 8),
                             Icon(Icons.phone_outlined,
                                 size: 14, color: Colors.grey.shade500),
                             const SizedBox(width: 4),

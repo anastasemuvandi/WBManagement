@@ -21,7 +21,7 @@ class ReceivableProvider extends ChangeNotifier {
 
   /// Open entries that are actually debt owed to the business.
   List<Receivable> get openDebtReceivables =>
-      openReceivables.where((r) => !r.isInvestment).toList();
+      openReceivables.where((r) => r.isDebt).toList();
 
   /// Money given to suppliers ahead of goods, still to be received.
   List<Receivable> get openSupplierAdvances => openReceivables
@@ -36,6 +36,12 @@ class ReceivableProvider extends ChangeNotifier {
 
   double get totalInvestments =>
       openInvestments.fold(0, (sum, r) => sum + r.balance);
+
+  List<Receivable> get openSavings =>
+      openReceivables.where((r) => r.isSaving).toList();
+
+  double get totalSavings =>
+      openSavings.fold(0, (sum, r) => sum + r.balance);
 
   double get totalOriginal =>
       _receivables.fold(0, (sum, r) => sum + r.originalAmount);
@@ -153,6 +159,21 @@ class ReceivableProvider extends ChangeNotifier {
       notifyListeners();
       return false;
     }
+  }
+
+  /// Corrects the name of the debtor of [receivable] to [name], wherever it
+  /// is written that way. Callers reload the sale and payable providers.
+  Future<bool> renameDebtor(Receivable receivable, String name) async {
+    try {
+      await _db.renameParty(receivable.debtorName, name,
+          unnamed: receivable.isUnnamed ? receivable : null);
+    } catch (e) {
+      _error = e.toString();
+      notifyListeners();
+      return false;
+    }
+    await load();
+    return true;
   }
 
   /// The cached receivable with [id], or null when it is not in memory.

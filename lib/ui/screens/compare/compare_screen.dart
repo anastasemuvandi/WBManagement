@@ -132,6 +132,7 @@ class _CompareScreenState extends State<CompareScreen> {
       _Figure('Liquid cash', s.cash),
       _Figure('Stock value', s.stockValue),
       _Figure('Receivables', s.receivables),
+      _Figure('Business saving', s.savingPlaced),
       _Figure('Investments', s.investments),
       _Figure('Assets', s.assetValue),
       _Figure('Payables', s.payables, better: _Better.lower),

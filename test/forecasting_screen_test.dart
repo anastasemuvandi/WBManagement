@@ -24,7 +24,7 @@ void main() {
     await dir.delete(recursive: true);
   });
 
-  testWidgets('business value counts the money in the accounts',
+  testWidgets('business value counts the accounts, debts, investments and saving',
       (tester) async {
     tester.view.physicalSize = const Size(1600, 4000);
     addTearDown(tester.view.reset);
@@ -37,6 +37,22 @@ void main() {
             balance: balance,
             createdAt: DateTime(2026)));
       }
+      final db = await DatabaseHelper().database;
+      for (final (category, amount) in [
+        ('investment', 7000),
+        ('business_saving', 300),
+        ('loan', 20),
+      ]) {
+        await db.insert('receivables', {
+          'debtor_name': 'ECAM',
+          'original_amount': amount,
+          'balance': amount,
+          'amount_paid': 0,
+          'status': 'open',
+          'category': category,
+          'date': DateTime(2026).toIso8601String(),
+        });
+      }
     });
 
     await tester.pumpWidget(const MaterialApp(home: ForecastingScreen()));
@@ -46,8 +62,9 @@ void main() {
       await tester.pump();
     }
 
-    // Nothing else is owned, owed or projected, so the value is the accounts.
+    // Nothing else is owned, owed or projected, so the value is the accounts
+    // and what is owed to the business or placed by it.
     expect(find.text('ESTIMATED BUSINESS VALUE'), findsOneWidget);
-    expect(find.text(formatCurrency(150000)), findsOneWidget);
+    expect(find.text(formatCurrency(157320)), findsOneWidget);
   });
 }

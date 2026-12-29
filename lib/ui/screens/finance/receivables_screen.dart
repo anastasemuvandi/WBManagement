@@ -9,11 +9,11 @@ import '../../../core/providers/reserve_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
 import '../../widgets/amount_field.dart';
+import '../../widgets/debt_list.dart';
 import '../../widgets/due_date.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/party_name_field.dart';
 import '../../widgets/payment_split.dart';
-import '../../widgets/status_chip.dart';
 import 'receivable_detail_screen.dart';
 import '../../widgets/closed_year.dart';
 
@@ -27,88 +27,53 @@ class ReceivablesScreen extends StatelessWidget {
         if (provider.loading) {
           return const Center(child: CircularProgressIndicator());
         }
-        // Overdue first, each part latest first.
-        final receivables = [
-          ...provider.receivables.where((r) => r.isOverdue),
-          ...provider.receivables.where((r) => !r.isOverdue),
-        ];
-
-        return Scaffold(
-          body: Column(
-            children: [
-              // Summary bar
-              if (provider.openDebtReceivables.isNotEmpty ||
-                  provider.openInvestments.isNotEmpty)
-                Container(
-                  color: AppTheme.infoColor.withValues(alpha: 0.08),
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 16, vertical: 12),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.info_outline,
-                          size: 16, color: AppTheme.infoColor),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Outstanding: ${formatCurrency(provider.totalOutstanding)} from ${provider.openDebtReceivables.length} debtor(s)',
-                              style: const TextStyle(
-                                  color: AppTheme.infoColor,
-                                  fontWeight: FontWeight.w500),
-                            ),
-                            if (provider.openInvestments.isNotEmpty)
-                              Text(
-                                'Investments: ${formatCurrency(provider.totalInvestments)} (not counted as debt)',
-                                style: const TextStyle(
-                                    color: AppTheme.infoColor, fontSize: 12),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
+        List<DebtEntry> entries(bool Function(Receivable r) test) => [
+              for (final r in provider.receivables.where(test))
+                DebtEntry(
+                  id: r.id,
+                  name: r.debtorName,
+                  unnamed: r.isUnnamed,
+                  phone: r.debtorPhone,
+                  detail: r.categoryLabel,
+                  date: r.date,
+                  dueDate: r.dueDate,
+                  daysLeft: r.daysLeft,
+                  original: r.originalAmount,
+                  paid: r.amountPaid,
+                  balance: r.balance,
+                  isPaid: r.isPaid,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) =>
+                            ReceivableDetailScreen(receivableId: r.id!)),
                   ),
                 ),
+            ];
 
-              Expanded(
-                child: receivables.isEmpty
-                    ? EmptyState(
-                        icon: Icons.call_received_outlined,
-                        title: 'No receivables',
-                        subtitle:
-                            'Debt sales appear here automatically, or add manually',
-                        actionLabel: 'Add Receivable',
-                        onAction: () => _showAddDialog(context),
-                      )
-                    : ListView.separated(
-                        padding: const EdgeInsets.all(16),
-                        itemCount: receivables.length,
-                        separatorBuilder: (_, __) =>
-                            const SizedBox(height: 4),
-                        itemBuilder: (ctx, i) {
-                          // Capture the receivable now: the provider list is
-                          // live, so re-indexing it inside onTap can resolve
-                          // to a different row after a refresh.
-                          final receivable = receivables[i];
-                          return _ReceivableTile(
-                            receivable: receivable,
-                            onTap: receivable.id == null
-                                ? () {}
-                                : () => Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => ReceivableDetailScreen(
-                                          receivableId: receivable.id!,
-                                        ),
-                                      ),
-                                    ),
-                          );
-                        },
-                      ),
-              ),
-            ],
-          ),
+        return Scaffold(
+          body: provider.receivables.isEmpty
+              ? EmptyState(
+                  icon: Icons.call_received_outlined,
+                  title: 'No receivables',
+                  subtitle:
+                      'Debt sales appear here automatically, or add manually',
+                  actionLabel: 'Add Receivable',
+                  onAction: () => _showAddDialog(context),
+                )
+              : DebtList(
+                  totals: [
+                    (label: 'To collect', amount: provider.totalOutstanding),
+                    (label: 'Investments', amount: provider.totalInvestments),
+                    (label: 'Saving', amount: provider.totalSavings),
+                  ],
+                  sections: [
+                    (title: 'DEBTS OWED TO YOU', entries: entries((r) => r.isDebt)),
+                    (title: 'INVESTMENTS', entries: entries((r) => r.isInvestment)),
+                    (title: 'BUSINESS SAVING', entries: entries((r) => r.isSaving)),
+                  ],
+                  nothingOpen: 'Nothing left to collect',
+                ),
           floatingActionButton: FloatingActionButton(
             heroTag: 'receivable_fab',
             onPressed: () => _showAddDialog(context),
@@ -327,114 +292,6 @@ class _SavingNote extends StatelessWidget {
                   'Repayments go to the business, not back into it.',
       style: TextStyle(
           fontSize: 12, color: short ? AppTheme.errorColor : Colors.grey),
-    );
-  }
-}
-
-class _ReceivableTile extends StatelessWidget {
-  final Receivable receivable;
-  final VoidCallback onTap;
-
-  const _ReceivableTile({required this.receivable, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final r = receivable;
-    return Card(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              CircleAvatar(
-                backgroundColor: AppTheme.infoColor.withValues(alpha: 0.1),
-                child: Text(
-                  r.debtorName.isNotEmpty
-                      ? r.debtorName[0].toUpperCase()
-                      : '?',
-                  style: const TextStyle(
-                    color: AppTheme.infoColor,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            r.debtorName,
-                            style: const TextStyle(
-                                fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                        StatusChip(status: r.status),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      formatDate(r.date),
-                      style: TextStyle(
-                          fontSize: 11, color: Colors.grey.shade500),
-                    ),
-                    DueDateText(dueDate: r.dueDate, daysLeft: r.daysLeft),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: LinearProgressIndicator(
-                            value: r.originalAmount > 0
-                                ? r.amountPaid / r.originalAmount
-                                : 0,
-                            backgroundColor:
-                                Colors.grey.shade200,
-                            valueColor:
-                                const AlwaysStoppedAnimation<Color>(
-                                    AppTheme.cashColor),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '${r.paymentPercentage.toStringAsFixed(0)}%',
-                          style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    formatCurrency(r.balance),
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: r.isPaid
-                          ? AppTheme.cashColor
-                          : AppTheme.debtColor,
-                    ),
-                  ),
-                  Text(
-                    'of ${formatCurrency(r.originalAmount)}',
-                    style: TextStyle(
-                        fontSize: 10, color: Colors.grey.shade500),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

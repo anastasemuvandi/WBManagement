@@ -10,6 +10,8 @@ class BusinessStanding {
   final double saleDebts;
   // Advances to suppliers and money lent.
   final double otherDebts;
+  // Business saving placed, neither a debt nor an investment.
+  final double savingPlaced;
   final double investments;
   final int investmentCount;
   final double assetValue;
@@ -26,6 +28,7 @@ class BusinessStanding {
     required this.productCount,
     required this.saleDebts,
     required this.otherDebts,
+    this.savingPlaced = 0,
     required this.investments,
     required this.investmentCount,
     required this.assetValue,
@@ -40,5 +43,11 @@ class BusinessStanding {
   double get receivables => saleDebts + otherDebts;
 
   double get net =>
-      cash + stockValue + receivables + investments + assetValue - payables;
+      cash +
+      stockValue +
+      receivables +
+      savingPlaced +
+      investments +
+      assetValue -
+      payables;
 }
