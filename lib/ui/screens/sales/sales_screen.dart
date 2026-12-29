@@ -18,6 +18,7 @@ import '../../widgets/period_bar.dart';
 import '../../widgets/profit.dart';
 import '../../widgets/sale_status.dart';
 import '../../widgets/section_header.dart';
+import '../security/pin_check.dart';
 import 'create_sale_screen.dart';
 import 'sale_detail_screen.dart';
 
@@ -295,6 +296,10 @@ class _SalesScreenState extends State<SalesScreen> {
     );
     if (!confirmed || !context.mounted) return;
     if (!await confirmClosedYear(context, [sale.date]) || !context.mounted) {
+      return;
+    }
+    if (!await confirmPin(context, 'To delete this sale') ||
+        !context.mounted) {
       return;
     }
 

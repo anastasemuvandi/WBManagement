@@ -8,6 +8,7 @@ import '../../../core/providers/receivable_provider.dart';
 import '../../../core/providers/payable_provider.dart';
 import '../../../core/providers/asset_provider.dart';
 import '../../../core/utils/csv_exporter.dart';
+import '../../../core/security/app_lock.dart';
 import '../../../core/utils/formatters.dart';
 import '../../widgets/confirmation_dialog.dart';
 import '../../../core/constants.dart';
@@ -17,6 +18,8 @@ import 'backup_section.dart';
 import 'debt_limit_dialog.dart';
 import '../../../core/providers/reserve_provider.dart';
 import '../reserve/reserve_card.dart';
+import '../security/app_lock_screen.dart';
+import '../security/pin_check.dart';
 import '../inventory/products_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -73,6 +76,20 @@ class SettingsScreen extends StatelessWidget {
             },
           ),
           const Divider(),
+          const _SectionHeader('SECURITY'),
+          Consumer<AppLock>(
+            builder: (context, lock, _) => _Tile(
+              icon: Icons.lock_outline,
+              title: 'App Lock',
+              subtitle:
+                  lock.isOn ? 'On' : 'Off: anyone with this phone can open it',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const AppLockScreen()),
+              ),
+            ),
+          ),
+          const Divider(),
           const _SectionHeader('BACKUP'),
           const BackupSection(),
           const Divider(),
@@ -80,32 +97,32 @@ class SettingsScreen extends StatelessWidget {
           _Tile(
             icon: Icons.file_download_outlined,
             title: 'Export Inventory (CSV)',
-            onTap: () => _exportInventory(context),
+            onTap: () => _export(context, _exportInventory),
           ),
           _Tile(
             icon: Icons.file_download_outlined,
             title: 'Export Sales (CSV)',
-            onTap: () => _exportSales(context),
+            onTap: () => _export(context, _exportSales),
           ),
           _Tile(
             icon: Icons.file_download_outlined,
             title: 'Export Expenses (CSV)',
-            onTap: () => _exportExpenses(context),
+            onTap: () => _export(context, _exportExpenses),
           ),
           _Tile(
             icon: Icons.file_download_outlined,
             title: 'Export Receivables (CSV)',
-            onTap: () => _exportReceivables(context),
+            onTap: () => _export(context, _exportReceivables),
           ),
           _Tile(
             icon: Icons.file_download_outlined,
             title: 'Export Payables (CSV)',
-            onTap: () => _exportPayables(context),
+            onTap: () => _export(context, _exportPayables),
           ),
           _Tile(
             icon: Icons.file_download_outlined,
             title: 'Export Assets (CSV)',
-            onTap: () => _exportAssets(context),
+            onTap: () => _export(context, _exportAssets),
           ),
           const Divider(),
           const _SectionHeader('DANGER ZONE'),
@@ -128,6 +145,15 @@ class SettingsScreen extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  /// Exports hold records anyone can read, so the PIN is asked first.
+  Future<void> _export(BuildContext context,
+      Future<void> Function(BuildContext) export) async {
+    if (!await confirmPin(context, 'To export records') || !context.mounted) {
+      return;
+    }
+    await export(context);
   }
 
   Future<void> _exportInventory(BuildContext context) async {
@@ -259,6 +285,10 @@ class SettingsScreen extends StatelessWidget {
     );
 
     if (confirmed2 != true || !context.mounted) return;
+    if (!await confirmPin(context, 'To delete all records') ||
+        !context.mounted) {
+      return;
+    }
 
     await DatabaseHelper().clearAllData();
     if (context.mounted) {

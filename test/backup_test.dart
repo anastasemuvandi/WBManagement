@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'package:timberb_management/core/security/app_lock.dart';
 import 'package:timberb_management/core/providers/reserve_provider.dart';
 import 'package:timberb_management/core/backup/backup_service.dart';
 import 'package:timberb_management/core/constants.dart';
@@ -182,6 +183,7 @@ void main() {
         ChangeNotifierProvider(create: (_) => CashAccountProvider()),
         ChangeNotifierProvider(create: (_) => FamilyProvider()),
         ChangeNotifierProvider(create: (_) => ReserveProvider()),
+        ChangeNotifierProvider(create: (_) => AppLock()),
       ],
       child: const MaterialApp(
           home: Scaffold(body: SingleChildScrollView(child: BackupSection()))),

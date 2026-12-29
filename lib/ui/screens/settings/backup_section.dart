@@ -11,6 +11,7 @@ import '../../../core/providers/dashboard_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../reload_all.dart';
 import '../../widgets/confirmation_dialog.dart';
+import '../security/pin_check.dart';
 
 /// Makes a backup and hands it over: to the apps it can be shared with on a
 /// phone, or to a place of the user's choice on a computer. Returns whether
@@ -19,6 +20,7 @@ Future<bool> backUp(BuildContext context) async {
   final messenger = ScaffoldMessenger.of(context);
   final dashboard = context.read<DashboardProvider>();
   final service = BackupService();
+  if (!await confirmPin(context, 'To back up all records')) return false;
   File? file;
   try {
     final directory = await getTemporaryDirectory();
@@ -130,7 +132,11 @@ class _BackupSectionState extends State<BackupSection> {
         confirmLabel: 'Replace Everything',
         isDestructive: true,
       );
-      if (!confirmed) return await _service.cancel();
+      if (!confirmed ||
+          !mounted ||
+          !await confirmPin(context, 'To replace all records')) {
+        return await _service.cancel();
+      }
       await _service.restorePrepared();
       if (!mounted) return;
       await reloadAllProviders(context);

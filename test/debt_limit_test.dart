@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'package:timberb_management/core/security/app_lock.dart';
 import 'package:timberb_management/core/constants.dart';
 import 'package:timberb_management/core/database/database_helper.dart';
 import 'package:timberb_management/core/models/cash_account.dart';
@@ -131,6 +132,7 @@ void main() {
               ChangeNotifierProvider(create: (_) => AssetProvider()),
               ChangeNotifierProvider(create: (_) => DashboardProvider()),
               ChangeNotifierProvider(create: (_) => ReserveProvider()),
+              ChangeNotifierProvider(create: (_) => AppLock()),
             ],
             child: MaterialApp(home: Scaffold(body: screen)),
           ));

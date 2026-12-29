@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../core/family/family_provider.dart';
 import 'family_style.dart';
+import '../security/pin_check.dart';
 
 /// share_plus can't share files on Linux/Windows, so desktop saves instead.
 bool get _isDesktop =>
@@ -64,6 +65,10 @@ class FamilySettingsScreen extends StatelessWidget {
                   trailing:
                       const Icon(Icons.chevron_right, color: kTextSecondary),
                   onTap: () async {
+                    if (!await confirmPin(context, 'To export records') ||
+                        !context.mounted) {
+                      return;
+                    }
                     try {
                       final provider = context.read<FamilyProvider>();
                       final files = [await provider.exportCsv()];

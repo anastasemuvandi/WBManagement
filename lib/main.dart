@@ -12,6 +12,7 @@ import 'core/providers/asset_provider.dart';
 import 'core/providers/dashboard_provider.dart';
 import 'core/providers/cash_account_provider.dart';
 import 'core/providers/reserve_provider.dart';
+import 'core/security/app_lock.dart';
 import 'app.dart';
 
 void main() {
@@ -23,6 +24,7 @@ void main() {
   runApp(
     MultiProvider(
       providers: [
+        ChangeNotifierProvider(create: (_) => AppLock()..load(), lazy: false),
         ChangeNotifierProvider(create: (_) => ProductProvider()),
         ChangeNotifierProvider(create: (_) => SaleProvider()),
         ChangeNotifierProvider(create: (_) => ExpenseProvider()),
