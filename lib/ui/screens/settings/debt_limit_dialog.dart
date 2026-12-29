@@ -4,7 +4,7 @@ import '../../../core/database/database_helper.dart' show failureText;
 import '../../../core/providers/receivable_provider.dart';
 import '../../../core/utils/formatters.dart';
 
-/// Sets how much of the business value the debts owed to it may be.
+/// Sets how much of the business value the debts from sales may be.
 Future<void> showDebtLimitDialog(BuildContext context) => showDialog<void>(
     context: context, builder: (_) => const _DebtLimitDialog());
 
@@ -69,8 +69,8 @@ class _DebtLimitDialogState extends State<_DebtLimitDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('How much of the business value may be in debts owed '
-                  'to you?'),
+              const Text('How much of the business value may be in debts from '
+                  'sales?'),
               const SizedBox(height: 12),
               TextFormField(
                 controller: _ctrl,

@@ -91,9 +91,10 @@ void main() {
         date: DateTime.now(),
       );
 
-      expect(provider.totalOutstanding, 5000);
+      expect(provider.totalGiven, 5000);
+      expect(provider.totalDebts, 0);
       expect(provider.totalInvestments, 12000);
-      expect(provider.openDebtReceivables.length, 1);
+      expect(provider.openDebtReceivables, isEmpty);
       expect(await DatabaseHelper().getTotalReceivablesBalance(), 5000);
     });
 

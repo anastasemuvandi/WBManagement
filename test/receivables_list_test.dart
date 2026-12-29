@@ -70,7 +70,8 @@ void main() {
     await owe('ALICE', 100, 'loan');
     await owe('ECAM', 1000, 'investment');
     await owe('SACCO', 300, kBusinessSavingCategory);
-    expect(receivables.totalOutstanding, 100);
+    expect(receivables.totalDebts, 0);
+    expect(receivables.totalGiven, 100);
     expect(receivables.totalInvestments, 1000);
     expect(receivables.totalSavings, 300);
     expect(await db.getTotalReceivablesBalance(), 100);
@@ -176,8 +177,9 @@ void main() {
       child: const MaterialApp(home: Scaffold(body: ReceivablesScreen())),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('DEBTS OWED TO YOU  ·  187,000 RWF'), findsOneWidget);
+    expect(find.text('ADVANCES & MONEY LENT  ·  187,000 RWF'), findsOneWidget);
     expect(find.text('INVESTMENTS  ·  1,499,000 RWF'), findsOneWidget);
+    expect(find.textContaining('DEBTS FROM SALES'), findsNothing);
     expect(find.textContaining('BUSINESS SAVING'), findsNothing);
     expect(find.text('THIERY'), findsNothing);
     double y(String text) => tester.getTopLeft(find.text(text)).dy;

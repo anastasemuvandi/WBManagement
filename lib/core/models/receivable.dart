@@ -53,8 +53,12 @@ class Receivable {
   /// Business saving placed somewhere, also not money a debtor owes.
   bool get isSaving => category == kBusinessSavingCategory;
 
-  /// Money somebody owes the business.
-  bool get isDebt => !isInvestment && !isSaving;
+  /// Money given out to come back: paid to a supplier ahead of goods, or
+  /// lent. Not a debt either, as nothing was sold.
+  bool get isGiven => category == 'advance_supplier' || category == 'loan';
+
+  /// What a customer still owes for a sale, the only thing called a debt.
+  bool get isDebt => !isGiven && !isInvestment && !isSaving;
 
   /// A sale on credit to somebody whose name was not taken.
   bool get isUnnamed => debtorName.trim().toUpperCase() == 'UNKNOWN';

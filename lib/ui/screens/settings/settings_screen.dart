@@ -68,9 +68,9 @@ class SettingsScreen extends StatelessWidget {
                 icon: Icons.speed_outlined,
                 title: 'Debt Limit',
                 subtitle: percent == null
-                    ? 'Not set: how much may be owed to you'
-                    : 'Up to ${formatAmountInput(percent)}% of the business '
-                        'value may be owed to you',
+                    ? 'Not set: how much customers may owe'
+                    : 'Debts from sales up to ${formatAmountInput(percent)}% of '
+                        'the business value',
                 onTap: () => showDebtLimitDialog(context),
               );
             },

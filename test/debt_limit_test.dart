@@ -107,20 +107,26 @@ void main() {
         }
       }
 
-      Future<void> lend(double amount) => receivables.createManual(
+      Future<void> owe(double amount, [String category = 'sale']) =>
+          receivables.createManual(
           debtorName: 'ANN',
           amount: amount,
-          category: 'loan',
+          category: category,
           date: DateTime.now());
 
       await tester.runAsync(() async {
         await accounts.addAccount(CashAccount(
             name: 'Till',
             type: 'cash',
-            balance: 850000,
+            balance: 550000,
             createdAt: DateTime(2026)));
         // 150,000 of a business value of 1,000,000.
-        await lend(150000);
+        await owe(150000);
+        // Part of the value, but no debts.
+        await owe(100000, 'advance_supplier');
+        await owe(100000, 'loan');
+        await owe(60000, 'investment');
+        await owe(40000, kBusinessSavingCategory);
         await receivables.load();
       });
       Future<void> show(Widget screen) => tester.pumpWidget(MultiProvider(
@@ -158,18 +164,18 @@ void main() {
       await tester.tap(find.text('Save'));
       await settle();
       expect(find.byType(AlertDialog), findsNothing);
-      expect(find.textContaining('Up to 20%'), findsOneWidget);
+      expect(find.textContaining('up to 20%'), findsOneWidget);
 
       await show(const ReceivablesScreen());
       await settle();
       expect(find.text('Getting high'), findsOneWidget);
       expect(
-          find.text('150,000 RWF owed to you, 15.0% of the business value'),
+          find.text('150,000 RWF of debts from sales, 15.0% of the business value'),
           findsOneWidget);
       expect(find.text('50,000 RWF left before the limit'), findsOneWidget);
 
-      // Another 250,000 lent makes it 400,000 of 1,250,000.
-      await tester.runAsync(() => lend(250000));
+      // Another 250,000 owed makes it 400,000 of 1,250,000.
+      await tester.runAsync(() => owe(250000));
       await settle();
       expect(find.text('Over the limit'), findsOneWidget);
       expect(find.text('150,000 RWF over the limit'), findsOneWidget);

@@ -64,13 +64,15 @@ class ReceivablesScreen extends StatelessWidget {
                 )
               : DebtList(
                   totals: [
-                    (label: 'To collect', amount: provider.totalOutstanding),
+                    (label: 'Debts', amount: provider.totalDebts),
+                    (label: 'Given out', amount: provider.totalGiven),
                     (label: 'Investments', amount: provider.totalInvestments),
                     (label: 'Saving', amount: provider.totalSavings),
                   ],
                   header: const DebtLimitCard(),
                   sections: [
-                    (title: 'DEBTS OWED TO YOU', entries: entries((r) => r.isDebt)),
+                    (title: 'DEBTS FROM SALES', entries: entries((r) => r.isDebt)),
+                    (title: 'ADVANCES & MONEY LENT', entries: entries((r) => r.isGiven)),
                     (title: 'INVESTMENTS', entries: entries((r) => r.isInvestment)),
                     (title: 'BUSINESS SAVING', entries: entries((r) => r.isSaving)),
                   ],

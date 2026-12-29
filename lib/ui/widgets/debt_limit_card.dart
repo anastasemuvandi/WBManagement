@@ -16,7 +16,7 @@ Color debtLevelColor(DebtLevel level) => switch (level) {
       DebtLevel.over => AppTheme.errorColor,
     };
 
-/// The debts owed to the business on a gauge of the limit set for them.
+/// The debts from sales on a gauge of the limit set for them.
 /// While none is set, an offer to set one if [onSetLimit] is given.
 class DebtLimitCard extends StatefulWidget {
   final VoidCallback? onTap;
@@ -56,7 +56,7 @@ class _DebtLimitCardState extends State<DebtLimitCard> {
       _limit = percent == null
           ? null
           : DebtLimit(
-              debts: standing.receivables,
+              debts: standing.saleDebts,
               value: standing.net,
               percent: percent);
     }
@@ -71,7 +71,7 @@ class _DebtLimitCardState extends State<DebtLimitCard> {
           leading: const Icon(Icons.speed_outlined),
           title: const Text('Set a debt limit',
               style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-          subtitle: const Text('See on a graph when too much is owed to you'),
+          subtitle: const Text('See on a graph when customers owe too much'),
           trailing: const Icon(Icons.chevron_right),
           onTap: widget.onSetLimit,
         ),
@@ -122,9 +122,9 @@ class _DebtLimitCardState extends State<DebtLimitCard> {
               const SizedBox(height: 4),
               Text(
                   used == null
-                      ? '${formatCurrency(limit.debts)} owed to you, with no '
+                      ? '${formatCurrency(limit.debts)} of debts from sales, with no '
                           'business value to cover it'
-                      : '${formatCurrency(limit.debts)} owed to you, '
+                      : '${formatCurrency(limit.debts)} of debts from sales, '
                           '${formatPercent(used)} of the business value',
                   style: const TextStyle(fontSize: 13)),
               const SizedBox(height: 10),

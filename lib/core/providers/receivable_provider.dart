@@ -14,7 +14,7 @@ class ReceivableProvider extends ChangeNotifier {
   bool get loading => _loading;
   String? get error => _error;
 
-  /// The percent of the business value that the debts owed to it should stay
+  /// The percent of the business value that customers' debts should stay
   /// within, null when none is set.
   double? get debtLimitPercent => _debtLimitPercent;
 
@@ -38,7 +38,7 @@ class ReceivableProvider extends ChangeNotifier {
   List<Receivable> get openReceivables =>
       _receivables.where((r) => !r.isPaid).toList();
 
-  /// Open entries that are actually debt owed to the business.
+  /// What customers still owe for sales.
   List<Receivable> get openDebtReceivables =>
       openReceivables.where((r) => r.isDebt).toList();
 
@@ -50,8 +50,13 @@ class ReceivableProvider extends ChangeNotifier {
   List<Receivable> get openInvestments =>
       openReceivables.where((r) => r.isInvestment).toList();
 
-  double get totalOutstanding =>
+  double get totalDebts =>
       openDebtReceivables.fold(0, (sum, r) => sum + r.balance);
+
+  /// Advances to suppliers and money lent, still to come back.
+  double get totalGiven => openReceivables
+      .where((r) => r.isGiven)
+      .fold(0, (sum, r) => sum + r.balance);
 
   double get totalInvestments =>
       openInvestments.fold(0, (sum, r) => sum + r.balance);

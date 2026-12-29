@@ -14,18 +14,13 @@ BusinessStanding currentStanding({
   required AssetProvider assets,
 }) {
   final active = products.activeProducts;
-  final debts = receivables.openDebtReceivables;
   return BusinessStanding(
     accounts: cash.accounts,
     stockValue: products.totalStockValue,
     stockPieces: active.fold(0, (s, p) => s + p.quantityInPieces),
     productCount: active.length,
-    saleDebts: debts
-        .where((r) => r.category == 'sale')
-        .fold(0, (s, r) => s + r.balance),
-    otherDebts: debts
-        .where((r) => r.category != 'sale')
-        .fold(0, (s, r) => s + r.balance),
+    saleDebts: receivables.totalDebts,
+    otherDebts: receivables.totalGiven,
     savingPlaced: receivables.totalSavings,
     investments: receivables.totalInvestments,
     investmentCount: receivables.openInvestments.length,

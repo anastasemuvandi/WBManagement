@@ -1,8 +1,8 @@
-/// How near the debts owed to the business are to the limit set for them.
+/// How near the debts of customers are to the limit set for them.
 enum DebtLevel { safe, high, over }
 
-/// The debts owed to the business against the [percent] of its [value] they
-/// should stay within.
+/// What customers owe for sales, against the [percent] of the business [value]
+/// it should stay within. Advances, loans and investments are no debts.
 class DebtLimit {
   final double debts;
   final double value;

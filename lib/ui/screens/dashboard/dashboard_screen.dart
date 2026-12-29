@@ -179,7 +179,7 @@ class DashboardScreen extends StatelessWidget {
                         title: 'Receivables',
                         value: formatCurrencyCompact(m.totalReceivables),
                         fullValue: formatCurrency(m.totalReceivables),
-                        subtitle: 'Owed to you',
+                        subtitle: 'Debts, advances, loans',
                         icon: Icons.call_received,
                         color: AppTheme.infoColor,
                       ),

@@ -137,11 +137,14 @@ class _DebtListState extends State<DebtList> {
                     Text(t.label,
                         style: TextStyle(
                             fontSize: 12, color: Colors.grey.shade600)),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(formatCurrency(t.amount),
-                          style: const TextStyle(
-                              fontSize: 15, fontWeight: FontWeight.bold)),
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(formatCurrency(t.amount),
+                            style: const TextStyle(
+                                fontSize: 15, fontWeight: FontWeight.bold)),
+                      ),
                     ),
                   ],
                 ),
