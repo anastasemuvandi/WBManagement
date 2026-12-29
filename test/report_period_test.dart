@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart' show DateTimeRange;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timberb_management/core/utils/report_period.dart';
 
@@ -77,5 +78,61 @@ void main() {
         'Yesterday');
     expect(periodLabel(PeriodKind.daily, DateTime(2026, 12, 20), now),
         'Sun, 20 Dec 2026');
+  });
+
+  group('the steps of a graph', () {
+    final later = DateTime(2030);
+    List<String> labels(PeriodSelection s, [DateTime? now]) =>
+        periodSteps(s, now ?? later).map((x) => x.label).toList();
+
+    test('a week goes by day, a month by week, a year by month', () {
+      final wednesday = DateTime(2026, 12, 16);
+      expect(labels(PeriodSelection(PeriodKind.weekly, wednesday)), [
+        'Mon 14 Dec', 'Tue 15 Dec', 'Wed 16 Dec', 'Thu 17 Dec', //
+        'Fri 18 Dec', 'Sat 19 Dec', 'Sun 20 Dec',
+      ]);
+      // Cut at both ends of the month.
+      expect(labels(PeriodSelection(PeriodKind.monthly, wednesday)), [
+        '1 – 6 Dec', '7 – 13 Dec', '14 – 20 Dec', '21 – 27 Dec', //
+        '28 – 31 Dec',
+      ]);
+      expect(labels(PeriodSelection(PeriodKind.yearly, wednesday)),
+          hasLength(12));
+      // 1 November 2026 is a Sunday.
+      expect(
+          labels(PeriodSelection(PeriodKind.monthly, DateTime(2026, 11))).first,
+          '1 Nov');
+    });
+
+    test('a day comes with the six before it', () {
+      final steps = periodSteps(
+          PeriodSelection(PeriodKind.daily, DateTime(2026, 3, 3)), later);
+      expect(steps, hasLength(7));
+      expect(steps.first.start, DateTime(2026, 2, 25));
+      expect(steps.last.end, DateTime(2026, 3, 4));
+    });
+
+    test('the steps follow each other, and stop at the one going on', () {
+      final now = DateTime(2026, 12, 16, 10);
+      for (final kind in PeriodKind.values) {
+        final steps = periodSteps(PeriodSelection(kind, now), now);
+        for (var i = 1; i < steps.length; i++) {
+          expect(steps[i].start, steps[i - 1].end);
+        }
+        expect(steps.last.start.isAfter(now), isFalse);
+        expect(steps.last.end.isAfter(now), isTrue);
+      }
+    });
+
+    test('days of ones own go by what suits how many there are', () {
+      PeriodSelection own(DateTime from, DateTime to) =>
+          PeriodSelection.custom(DateTimeRange(start: from, end: to));
+      final jan = DateTime(2026);
+      expect(labels(own(jan, DateTime(2026, 1, 14))), hasLength(14));
+      expect(labels(own(jan, DateTime(2026, 1, 31))), hasLength(5));
+      expect(labels(own(jan, DateTime(2026, 6, 30))), hasLength(6));
+      expect(labels(own(jan, DateTime(2029, 12, 31))),
+          ['2026', '2027', '2028', '2029']);
+    });
   });
 }

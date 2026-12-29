@@ -19,7 +19,9 @@ import 'package:timberb_management/core/providers/product_provider.dart';
 import 'package:timberb_management/core/providers/receivable_provider.dart';
 import 'package:timberb_management/core/providers/sale_provider.dart';
 import 'package:timberb_management/core/utils/formatters.dart';
+import 'package:timberb_management/core/utils/report_period.dart';
 import 'package:timberb_management/ui/screens/standing/business_standing_screen.dart';
+import 'package:timberb_management/ui/screens/standing/standing_trend_card.dart';
 
 /// Past standings are worked out by undoing what was recorded since.
 void main() {
@@ -226,7 +228,8 @@ void main() {
     ));
     await settle();
     expect(find.text(formatCurrency(1234)), findsWidgets);
-    expect(find.text('+${formatCurrency(234)}'), findsOneWidget);
+    // Over the period, and once the graph is there, in its week.
+    expect(find.text('+${formatCurrency(234)}'), findsWidgets);
 
     await tester.tap(find.byIcon(Icons.chevron_left));
     await settle();
@@ -236,5 +239,94 @@ void main() {
     await tester.tap(find.byIcon(Icons.chevron_right));
     await settle();
     expect(find.text(formatCurrency(1234)), findsWidgets);
+  });
+
+  testWidgets('the graph lists each rise and fall, up to the total shown',
+      (tester) async {
+    tester.view.physicalSize = const Size(1080, 6000);
+    tester.view.devicePixelRatio = 2.7;
+    addTearDown(tester.view.reset);
+    final now = DateTime.now();
+    final cash = CashAccountProvider();
+    final receivables = ReceivableProvider();
+    await tester.runAsync(() async {
+      await db.clearAllData();
+      await cash.addAccount(CashAccount(
+          name: 'Till',
+          type: 'cash',
+          balance: 1000,
+          createdAt: DateTime(now.year, now.month, now.day - 3)));
+      for (final (type, amount, ago) in [
+        ('deposit', 234.0, 1),
+        ('withdrawal', 100.0, 0),
+      ]) {
+        await cash.recordTransaction(
+            accountId: cash.accounts.single.id!,
+            type: type,
+            amount: amount,
+            date: DateTime(now.year, now.month, now.day - ago));
+      }
+      await receivables.createManual(
+          debtorName: 'SACCO',
+          amount: 300,
+          category: 'business_saving',
+          date: now,
+          cashAmount: 300);
+      await cash.load();
+    });
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: cash),
+        ChangeNotifierProvider(create: (_) => ProductProvider()),
+        ChangeNotifierProvider.value(value: receivables),
+        ChangeNotifierProvider(create: (_) => PayableProvider()),
+        ChangeNotifierProvider(create: (_) => AssetProvider()),
+      ],
+      child: const MaterialApp(home: BusinessStandingScreen()),
+    ));
+    Future<void> settle() async {
+      for (var i = 0; i < 40; i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)));
+        await tester.pump();
+      }
+    }
+
+    await tester.tap(find.text('Daily'));
+    await settle();
+    final card =
+        tester.widget<StandingTrendCard>(find.byType(StandingTrendCard));
+    // Placing the saving moved money without changing the total.
+    expect(card.values, [0, 0, 0, 0, 1000, 1000, 1234, 1134]);
+    Finder inCard(String text) => find.descendant(
+        of: find.byType(StandingTrendCard), matching: find.text(text));
+    expect(inCard('+234 RWF'), findsOneWidget);
+    expect(inCard('-100 RWF'), findsOneWidget);
+    expect(inCard('No change'), findsOneWidget);
+    expect(find.textContaining('Records start in'), findsOneWidget);
+    // Listed in the total too.
+    expect(find.text('Business saving'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the graph fits a phone, whatever the values', (tester) async {
+    final december = PeriodSelection(PeriodKind.yearly, DateTime(2026));
+    final steps = periodSteps(december, DateTime(2027));
+    for (final values in [
+      List.filled(13, 0.0),
+      List.filled(13, 5000.0),
+      [for (var i = 0; i < 13; i++) 7600000.0 + i * 900 * (i.isEven ? 1 : -1)],
+      [for (var i = 0; i < 13; i++) -5000000.0 + i * 1000000],
+    ]) {
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body: SingleChildScrollView(
+                  child: SizedBox(
+                      width: 330,
+                      child: StandingTrendCard(
+                          title: 'X', steps: steps, values: values))))));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
   });
 }

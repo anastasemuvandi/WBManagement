@@ -149,3 +149,69 @@ class PeriodSelection {
     );
   }
 }
+
+/// One step of a period on a graph: [start] included, [end] excluded.
+/// [short] fits under an axis.
+typedef PeriodStep = ({
+  DateTime start,
+  DateTime end,
+  String short,
+  String label
+});
+
+final _weekdayFmt = DateFormat('EEE');
+final _weekdayDayFmt = DateFormat('EEE d MMM');
+final _monthOnlyFmt = DateFormat('MMM');
+
+/// What [selection] is made of, up to the step holding [now]: a week its
+/// days, a month its weeks, a year its months. A single day comes with the
+/// six before it. Days of one's own go by day, week, month or year, however
+/// many they are. A week over the edge of the period is cut there.
+List<PeriodStep> periodSteps(PeriodSelection selection, DateTime now) {
+  final range = selection.range;
+  final days = DateTime.utc(range.end.year, range.end.month, range.end.day)
+      .difference(
+          DateTime.utc(range.start.year, range.start.month, range.start.day))
+      .inDays;
+  var start = range.start;
+  if (selection.kind == PeriodKind.daily) {
+    start = DateTime(start.year, start.month, start.day - 6);
+  }
+  final by = switch (selection.kind) {
+    PeriodKind.daily || PeriodKind.weekly => PeriodKind.daily,
+    PeriodKind.monthly => PeriodKind.weekly,
+    PeriodKind.yearly => PeriodKind.monthly,
+    null when days <= 14 => PeriodKind.daily,
+    null when days <= 92 => PeriodKind.weekly,
+    null when days <= 731 => PeriodKind.monthly,
+    null => PeriodKind.yearly,
+  };
+  final steps = <PeriodStep>[];
+  while (start.isBefore(range.end) && !start.isAfter(now)) {
+    var end = periodRange(by, start).end;
+    if (end.isAfter(range.end)) end = range.end;
+    final last = DateTime(end.year, end.month, end.day - 1);
+    final (short, label) = switch (by) {
+      PeriodKind.daily => (
+          days <= 7 ? _weekdayFmt.format(start) : _dMonFmt.format(start),
+          _weekdayDayFmt.format(start)
+        ),
+      PeriodKind.weekly => (
+          start == last ? '${start.day}' : '${start.day}–${last.day}',
+          start == last
+              ? _dMonFmt.format(start)
+              : start.month == last.month
+                  ? '${start.day} – ${_dMonFmt.format(last)}'
+                  : '${_dMonFmt.format(start)} – ${_dMonFmt.format(last)}'
+        ),
+      PeriodKind.monthly => (
+          _monthOnlyFmt.format(start),
+          _shortMonthFmt.format(start)
+        ),
+      PeriodKind.yearly => ('${start.year}', '${start.year}'),
+    };
+    steps.add((start: start, end: end, short: short, label: label));
+    start = end;
+  }
+  return steps;
+}

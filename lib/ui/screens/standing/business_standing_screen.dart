@@ -12,6 +12,7 @@ import '../../../core/utils/report_period.dart';
 import '../../../ui/theme/app_theme.dart';
 import '../../widgets/period_bar.dart';
 import '../compare/compare_screen.dart';
+import 'standing_trend_card.dart';
 
 /// What the business has and owes at the end of the period chosen, or now
 /// while that period is still going on, and how that changed over it.
@@ -28,6 +29,10 @@ class _BusinessStandingScreenState extends State<BusinessStandingScreen> {
   // The standing as the period started, and as it ended if it has.
   BusinessStanding? _opening;
   BusinessStanding? _closing;
+  // What the graph shows, with the net position as each step starts; the
+  // last one ends in the standing shown.
+  List<PeriodStep> _steps = const [];
+  List<double>? _trend;
   // Counts loads, so a slower earlier one never overwrites a later one.
   int _loadCount = 0;
 
@@ -83,12 +88,26 @@ class _BusinessStandingScreenState extends State<BusinessStandingScreen> {
       _opening = opening;
       _closing = closing;
     });
+    final steps = periodSteps(_selection, DateTime.now());
+    final trend = <double>[];
+    for (final step in steps) {
+      final standing = step.start == range.start
+          ? opening
+          : await _db.getStandingBefore(step.start);
+      if (!mounted || load != _loadCount) return;
+      trend.add(standing.net);
+    }
+    setState(() {
+      _steps = steps;
+      _trend = trend;
+    });
   }
 
   void _select(PeriodSelection selection) {
     setState(() {
       _selection = selection;
       _opening = _closing = null;
+      _trend = null;
     });
     _load();
   }
@@ -172,6 +191,7 @@ class _BusinessStandingScreenState extends State<BusinessStandingScreen> {
 
   Widget _buildStanding(BusinessStanding s, {required bool past}) {
     final opening = _opening;
+    final trend = _trend;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -297,6 +317,18 @@ class _BusinessStandingScreenState extends State<BusinessStandingScreen> {
           standing: s,
           change: opening == null ? null : s.net - opening.net,
         ),
+        const SizedBox(height: 12),
+        if (trend == null)
+          const SizedBox(
+              height: 200, child: Center(child: CircularProgressIndicator()))
+        else
+          StandingTrendCard(
+            title: _selection.kind == PeriodKind.daily
+                ? 'INCREASE AND DECREASE, LAST 7 DAYS'
+                : 'INCREASE AND DECREASE',
+            steps: _steps,
+            values: [...trend, s.net],
+          ),
         const SizedBox(height: 24),
       ],
     );
@@ -356,6 +388,11 @@ class _NetPositionCard extends StatelessWidget {
                 label: 'Stock value', value: standing.stockValue, sign: '+'),
             _CalcRow(
                 label: 'Receivables', value: standing.receivables, sign: '+'),
+            if (standing.savingPlaced > 0)
+              _CalcRow(
+                  label: 'Business saving',
+                  value: standing.savingPlaced,
+                  sign: '+'),
             if (standing.investments > 0)
               _CalcRow(
                   label: 'Investments', value: standing.investments, sign: '+'),
