@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/family/family_provider.dart';
@@ -9,6 +10,7 @@ import '../../core/providers/payable_provider.dart';
 import '../../core/providers/asset_provider.dart';
 import '../../core/providers/dashboard_provider.dart';
 import '../../core/providers/cash_account_provider.dart';
+import '../../core/providers/reserve_provider.dart';
 import 'dashboard/dashboard_screen.dart';
 import 'sales/sales_screen.dart';
 import 'inventory/inventory_screen.dart';
@@ -23,8 +25,20 @@ class MainScreen extends StatefulWidget {
   State<MainScreen> createState() => _MainScreenState();
 }
 
-class _MainScreenState extends State<MainScreen> {
+class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   int _currentIndex = 0;
+  Timer? _midnight;
+
+  // Whatever is recorded can move the virtual accounts.
+  late final Listenable _records = Listenable.merge([
+    context.read<ProductProvider>(),
+    context.read<SaleProvider>(),
+    context.read<ExpenseProvider>(),
+    context.read<ReceivableProvider>(),
+    context.read<CashAccountProvider>(),
+    context.read<FamilyProvider>(),
+  ]);
+  late final ReserveProvider _reserve = context.read<ReserveProvider>();
 
   final _screens = const [
     DashboardScreen(),
@@ -38,7 +52,37 @@ class _MainScreenState extends State<MainScreen> {
   @override
   void initState() {
     super.initState();
+    _records.addListener(_reserve.load);
+    WidgetsBinding.instance.addObserver(this);
+    _awaitMidnight();
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadAll());
+  }
+
+  @override
+  void dispose() {
+    _midnight?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _records.removeListener(_reserve.load);
+    super.dispose();
+  }
+
+  /// Timers stand still while the phone sleeps, so the day may have changed.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    _reserve.load();
+    _awaitMidnight();
+  }
+
+  /// At midnight the day's profit and contributions move.
+  void _awaitMidnight() {
+    _midnight?.cancel();
+    final now = DateTime.now();
+    _midnight =
+        Timer(DateTime(now.year, now.month, now.day + 1).difference(now), () {
+      _reserve.load();
+      _awaitMidnight();
+    });
   }
 
   Future<void> _loadAll() async {
@@ -53,6 +97,7 @@ class _MainScreenState extends State<MainScreen> {
       context.read<DashboardProvider>().load(),
       context.read<CashAccountProvider>().load(),
       context.read<FamilyProvider>().loadAll(),
+      _reserve.load(),
     ];
     await Future.wait(futures);
   }

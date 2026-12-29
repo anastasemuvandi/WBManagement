@@ -8,6 +8,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/confirmation_dialog.dart';
+import '../../widgets/closed_year.dart';
 import '../expenses/expense_form_screen.dart';
 import '../family/family_home.dart';
 
@@ -124,7 +125,8 @@ class _BusinessExpenses extends StatelessWidget {
       confirmLabel: 'Delete',
       isDestructive: true,
     );
-    if (confirmed) {
+    if (!confirmed || !context.mounted) return;
+    if (await confirmClosedYear(context, [expense.date])) {
       await provider.deleteExpense(expense.id!);
       if (context.mounted) {
         context.read<DashboardProvider>().load();

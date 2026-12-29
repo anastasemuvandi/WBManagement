@@ -2,7 +2,7 @@ const String kCurrencySymbol = 'RWF';
 const String kCurrencyCode = 'RWF';
 const String kAppName = 'TimberB Management';
 const String kDbName = 'wb_management.db';
-const int kDbVersion = 21;
+const int kDbVersion = 23;
 
 /// The category of what moving money between accounts costs.
 const String kTransferFeeCategory = 'Transfer Fees';
@@ -41,11 +41,15 @@ const List<String> kDebtStatuses = ['open', 'partial', 'paid'];
 
 const int kDefaultLowStockThreshold = 10;
 
+/// The receivable category that takes money out of business saving.
+const String kBusinessSavingCategory = 'business_saving';
+
 const List<String> kReceivableCategories = [
   'sale',
   'advance_supplier',
   'loan',
   'investment',
+  kBusinessSavingCategory,
 ];
 
 /// Why the business owes a payable, with whether money usually comes in
@@ -62,6 +66,7 @@ const Map<String, ({String label, bool bringsMoney})> kPayableReasons = {
 /// so they are not reasons here.
 const Map<String, String> kTopUpReasons = {
   'owner_capital': 'Owner put in money',
+  'saving_profit': 'Profit from business saving',
   'other_income': 'Other income (interest, refund...)',
   'correction': 'Balance correction',
   'other': 'Other',
@@ -95,6 +100,9 @@ const Map<String, String> kStockDecreaseReasons = {
 
 const List<String> kCashAccountTypes = ['momo', 'bank', 'cash'];
 
+/// The family expense category paid out of the school fees fund.
+const String kSchoolCategory = 'School related';
+
 /// The family expense categories there are from the start, in display order.
 const List<String> kFamilyCategories = [
   'Hospital',
@@ -105,7 +113,7 @@ const List<String> kFamilyCategories = [
   'Foods',
   'Drinks',
   'Transport',
-  'School related',
+  kSchoolCategory,
   'Utilities',
   'Help',
   'Other',

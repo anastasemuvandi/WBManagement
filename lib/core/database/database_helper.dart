@@ -16,6 +16,9 @@ import '../models/payable.dart';
 import '../models/payable_payment.dart';
 import '../models/asset.dart';
 import '../models/business_standing.dart';
+import '../models/business_year.dart';
+import '../models/reserve_ledger.dart';
+import '../models/year_closing.dart';
 import '../models/cash_account.dart';
 import '../models/cash_transaction.dart';
 import '../models/customer.dart';
@@ -319,6 +322,8 @@ class DatabaseHelper {
     ''');
 
     await _createFamilyTables(db);
+    await _createBusinessYearsTable(db);
+    await _createYearClosingsTable(db);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -558,7 +563,42 @@ class DatabaseHelper {
         await db.execute('ALTER TABLE $table ADD COLUMN due_date TEXT');
       }
     }
+    if (oldVersion < 22) await _createBusinessYearsTable(db);
+    if (oldVersion < 23) await _createYearClosingsTable(db);
   }
+
+  /// The targets set for each business year.
+  Future<void> _createBusinessYearsTable(Database db) => db.execute('''
+        CREATE TABLE IF NOT EXISTS business_years (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          start_date TEXT NOT NULL UNIQUE,
+          business_value REAL NOT NULL,
+          school_percent REAL NOT NULL,
+          saving_percent REAL NOT NULL,
+          set_at TEXT NOT NULL
+        )
+      ''');
+
+  /// The business years closed, with their figures at that moment.
+  Future<void> _createYearClosingsTable(Database db) => db.execute('''
+        CREATE TABLE IF NOT EXISTS year_closings (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          year_id INTEGER NOT NULL UNIQUE,
+          closed_at TEXT NOT NULL,
+          school_kept REAL NOT NULL,
+          value_at_end REAL NOT NULL,
+          profit REAL NOT NULL,
+          to_school REAL NOT NULL,
+          to_saving REAL NOT NULL,
+          school_fees REAL NOT NULL,
+          saving_placed REAL NOT NULL,
+          family REAL NOT NULL,
+          school_left REAL NOT NULL,
+          saving_left REAL NOT NULL,
+          reserve_left REAL NOT NULL,
+          FOREIGN KEY (year_id) REFERENCES business_years(id)
+        )
+      ''');
 
   /// How much of a family expense each account paid.
   Future<void> _createFamilyPaymentsTable(Database db) => db.execute('''
@@ -1857,12 +1897,133 @@ class DatabaseHelper {
     return (result.first['total'] as num?)?.toDouble() ?? 0;
   }
 
+  // ─── Targets and Reserve ─────────────────────────────────────────────────────
+
+  Future<List<BusinessYear>> getBusinessYears() async {
+    final db = await database;
+    final rows = await db.query('business_years', orderBy: 'start_date ASC');
+    return rows.map(BusinessYear.fromMap).toList();
+  }
+
+  Future<List<YearClosing>> getYearClosings() async {
+    final db = await database;
+    final rows = await db.query('year_closings', orderBy: 'closed_at ASC');
+    return rows.map(YearClosing.fromMap).toList();
+  }
+
+  Future<void> insertYearClosing(YearClosing closing) async {
+    final db = await database;
+    await db.insert('year_closings', closing.toMap());
+  }
+
+  Future<void> deleteYearClosing(int id) async {
+    final db = await database;
+    await db.delete('year_closings', where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// Saves the year, new or changed. Fails when it overlaps another, or is
+  /// closed.
+  Future<void> saveBusinessYear(BusinessYear year) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      final others = (await txn.query('business_years'))
+          .map(BusinessYear.fromMap)
+          .where((y) => y.id != year.id);
+      if (others.any(
+          (y) => y.start.isBefore(year.end) && year.start.isBefore(y.end))) {
+        throw ArgumentError('Overlaps another business year');
+      }
+      if ((await txn.query('year_closings',
+              where: 'year_id = ?', whereArgs: [year.id ?? -1]))
+          .isNotEmpty) {
+        throw ArgumentError('This business year is closed');
+      }
+      if (year.id == null) {
+        await txn.insert('business_years', year.toMap());
+      } else {
+        await txn.update('business_years', year.toMap(),
+            where: 'id = ?', whereArgs: [year.id]);
+      }
+    });
+  }
+
+  /// The virtual accounts at [now], from day 1 of the first business year.
+  Future<ReserveLedger> getReserveLedger(DateTime now) async {
+    final years = await getBusinessYears();
+    if (years.isEmpty) return ReserveLedger.empty;
+    final db = await database;
+    // The profit is the one the reports show: sales less expenses, cost of
+    // goods sold and stock losses. An expense from before day 1 stays out
+    // with its refunds.
+    final rows = await db.rawQuery('''
+      SELECT day, kind, SUM(amount) AS total FROM (
+        SELECT substr(date, 1, 10) AS day, 'profit' AS kind,
+          total_amount AS amount
+        FROM sales WHERE date >= ?1
+        UNION ALL
+        SELECT substr(date, 1, 10), 'profit', -amount
+        FROM expenses WHERE date >= ?1
+        UNION ALL
+        SELECT substr(s.date, 1, 10), 'profit',
+          -si.quantity * COALESCE(si.unit_cost, p.default_purchase_price)
+        FROM sale_items si
+        JOIN sales s ON s.id = si.sale_id
+        JOIN products p ON p.id = si.product_id
+        WHERE s.date >= ?1
+        UNION ALL
+        SELECT substr(date, 1, 10), 'profit', quantity * unit_cost
+        FROM stock_adjustments WHERE date >= ?1
+        UNION ALL
+        SELECT substr(e.date, 1, 10),
+          CASE WHEN c.name = ?2 THEN 'school' ELSE 'family' END, e.amount
+        FROM family_expenses e
+        LEFT JOIN family_categories c ON c.id = e.category_id
+        WHERE e.date >= ?1
+        UNION ALL
+        SELECT substr(r.date, 1, 10),
+          CASE WHEN c.name = ?2 THEN 'school' ELSE 'family' END, -r.amount
+        FROM family_refunds r
+        JOIN family_expenses e ON e.id = r.expense_id
+        LEFT JOIN family_categories c ON c.id = e.category_id
+        WHERE e.date >= ?1
+        UNION ALL
+        SELECT substr(date, 1, 10), 'placed', original_amount
+        FROM receivables WHERE category = ?3 AND date >= ?1
+      ) GROUP BY day, kind
+    ''', [
+      years.first.start.toIso8601String(),
+      kSchoolCategory,
+      kBusinessSavingCategory,
+    ]);
+    final byDay = <DateTime, Map<String, double>>{};
+    for (final r in rows) {
+      (byDay[DateTime.parse(r['day'] as String)] ??= {})[r['kind'] as String] =
+          (r['total'] as num).toDouble();
+    }
+    return ReserveLedger.compute(
+      years: years,
+      records: byDay.map((day, m) => MapEntry(
+          day,
+          DayRecords(
+            profit: m['profit'] ?? 0,
+            family: m['family'] ?? 0,
+            schoolFees: m['school'] ?? 0,
+            savingPlaced: m['placed'] ?? 0,
+          ))),
+      now: now,
+      closings: await getYearClosings(),
+      cash: await getTotalCashBalance(),
+    );
+  }
+
   // ─── Clear All Data ──────────────────────────────────────────────────────────
 
   Future<void> clearAllData() async {
     final db = await database;
     await db.transaction((txn) async {
       for (final table in [
+        'year_closings',
+        'business_years',
         'family_budgets',
         'family_refunds',
         'family_expense_payments',

@@ -5,6 +5,7 @@ import '../../../core/family/family_provider.dart';
 import '../../../core/providers/cash_account_provider.dart';
 import '../../theme/app_theme.dart';
 import '../finance/cash_account_detail_screen.dart';
+import '../reserve/reserve_card.dart';
 import 'family_style.dart';
 import 'budget_progress.dart';
 import 'family_expense_tile.dart';
@@ -76,6 +77,10 @@ class FamilyHome extends StatelessWidget {
                 child: Text('Could not load family expenses: ${provider.error}',
                     style: const TextStyle(color: kDanger)),
               ),
+
+            // What there is to plan with
+            const ReserveCard(),
+            const SizedBox(height: 12),
 
             // Month summary card
             Container(

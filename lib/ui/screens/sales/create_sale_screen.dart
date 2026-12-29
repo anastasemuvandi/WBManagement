@@ -16,6 +16,7 @@ import '../../../core/providers/dashboard_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
 import '../../widgets/account_picker.dart';
+import '../../widgets/closed_year.dart';
 import '../../widgets/amount_field.dart';
 import '../../widgets/confirmation_dialog.dart';
 import '../../widgets/due_date.dart';
@@ -361,6 +362,11 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
     }
 
     if (!await _confirmLoss() || !mounted) return;
+    if (!await confirmClosedYear(
+            context, [_saleDate, if (_editing) widget.sale!.date]) ||
+        !mounted) {
+      return;
+    }
 
     setState(() => _saving = true);
 

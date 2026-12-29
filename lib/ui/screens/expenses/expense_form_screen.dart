@@ -8,6 +8,7 @@ import '../../../core/providers/expense_provider.dart';
 import '../../../core/constants.dart';
 import '../../../core/utils/formatters.dart';
 import '../../widgets/payment_split.dart';
+import '../../widgets/closed_year.dart';
 
 class ExpenseFormScreen extends StatefulWidget {
   final Expense? expense;
@@ -71,6 +72,11 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
         const SnackBar(
             content: Text('MoMo and bank are more than the amount')),
       );
+      return;
+    }
+    if (!await confirmClosedYear(
+            context, [_date, if (_isEdit) widget.expense!.date]) ||
+        !mounted) {
       return;
     }
     setState(() => _saving = true);

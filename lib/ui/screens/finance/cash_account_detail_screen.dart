@@ -18,6 +18,7 @@ import '../settings/asset_detail_screen.dart';
 import 'account_transfer_dialog.dart';
 import 'payable_detail_screen.dart';
 import 'receivable_detail_screen.dart';
+import '../../widgets/closed_year.dart';
 
 class CashAccountDetailScreen extends StatefulWidget {
   final int accountId;
@@ -71,7 +72,10 @@ class _CashAccountDetailScreenState extends State<CashAccountDetailScreen> {
   }
 
   Future<void> _deleteTransaction(CashTransaction tx) async {
-    if (tx.transferId != null) return _deleteTransfer(tx.transferId!);
+    if (tx.transferId != null) {
+      if (!await confirmClosedYear(context, [tx.date]) || !mounted) return;
+      return _deleteTransfer(tx.transferId!);
+    }
     final source = await context.read<CashAccountProvider>().sourceOf(tx);
     if (!mounted) return;
     if (source != null) return _deleteFromSource(source);

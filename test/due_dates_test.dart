@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'package:timberb_management/core/providers/reserve_provider.dart';
 import 'package:timberb_management/core/database/database_helper.dart';
 import 'package:timberb_management/core/models/cash_account.dart';
 import 'package:timberb_management/core/models/payable.dart';
@@ -98,6 +99,7 @@ void main() {
         ChangeNotifierProvider.value(value: receivables),
         ChangeNotifierProvider.value(value: payables),
         ChangeNotifierProvider.value(value: dashboard),
+        ChangeNotifierProvider(create: (_) => ReserveProvider()),
       ],
       child: MaterialApp(home: screen),
     ));

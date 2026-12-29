@@ -4,6 +4,9 @@ import 'package:pdf/widgets.dart' as pw;
 import '../models/sale.dart';
 import '../models/sale_item.dart';
 import '../constants.dart';
+import '../models/business_year.dart';
+import '../models/year_closing.dart';
+import 'closing_report.dart';
 import 'formatters.dart';
 
 class PdfGenerator {
@@ -198,6 +201,44 @@ class PdfGenerator {
       ),
     );
 
+    return pdf.save();
+  }
+
+  /// The report of a closed business year.
+  static Future<Uint8List> generateYearClosing(
+      BusinessYear year, YearClosing closing) {
+    final pdf = pw.Document();
+    pdf.addPage(pw.MultiPage(
+      pageFormat: PdfPageFormat.a4,
+      margin: const pw.EdgeInsets.all(32),
+      build: (_) => [
+        pw.Text(kAppName,
+            style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold)),
+        pw.SizedBox(height: 4),
+        pw.Text('Business year ${yearLabel(year)}',
+            style: const pw.TextStyle(fontSize: 14)),
+        pw.Text('Closed on ${formatDate(closing.closedAt)}',
+            style: const pw.TextStyle(fontSize: 10)),
+        for (final section in closingReport(year, closing)) ...[
+          pw.SizedBox(height: 16),
+          pw.Text(section.title,
+              style:
+                  pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold)),
+          pw.Divider(),
+          for (final (label, value) in section.rows)
+            pw.Padding(
+              padding: const pw.EdgeInsets.symmetric(vertical: 2),
+              child: pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Text(label, style: const pw.TextStyle(fontSize: 11)),
+                  pw.Text(value, style: const pw.TextStyle(fontSize: 11)),
+                ],
+              ),
+            ),
+        ],
+      ],
+    ));
     return pdf.save();
   }
 

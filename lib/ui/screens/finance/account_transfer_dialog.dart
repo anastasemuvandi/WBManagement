@@ -8,6 +8,7 @@ import '../../../core/providers/dashboard_provider.dart';
 import '../../../core/providers/expense_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../widgets/amount_field.dart';
+import '../../widgets/closed_year.dart';
 
 /// Moves money between two of the business's accounts, starting with [from]
 /// as the sender, and records any fee as an expense. Returns whether a
@@ -85,6 +86,9 @@ class _AccountTransferDialogState extends State<_AccountTransferDialog> {
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
+    // Only the fee counts in the profit.
+    if (_fee > 0 && !await confirmClosedYear(context, [_date])) return;
+    if (!mounted) return;
     setState(() => _saving = true);
     final provider = context.read<CashAccountProvider>();
     final ok = await provider.transfer(

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../core/constants.dart';
 import '../../../core/database/database_helper.dart' show failureText;
 import '../../../core/models/receivable.dart';
 import '../../../core/providers/cash_account_provider.dart';
 import '../../../core/providers/receivable_provider.dart';
+import '../../../core/providers/reserve_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
 import '../../widgets/amount_field.dart';
@@ -13,6 +15,7 @@ import '../../widgets/party_name_field.dart';
 import '../../widgets/payment_split.dart';
 import '../../widgets/status_chip.dart';
 import 'receivable_detail_screen.dart';
+import '../../widgets/closed_year.dart';
 
 class ReceivablesScreen extends StatelessWidget {
   const ReceivablesScreen({super.key});
@@ -159,6 +162,9 @@ class ReceivablesScreen extends StatelessWidget {
                           value: 'loan', child: Text('Money Lent')),
                       DropdownMenuItem(
                           value: 'investment', child: Text('Investment')),
+                      DropdownMenuItem(
+                          value: kBusinessSavingCategory,
+                          child: Text('Business Saving')),
                     ],
                     onChanged: (v) => setDialogState(() => category = v!),
                   ),
@@ -185,6 +191,11 @@ class ReceivablesScreen extends StatelessWidget {
                         : null,
                     onChanged: (_) => setDialogState(() {}),
                   ),
+                  if (category == kBusinessSavingCategory)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: _SavingNote(amount: amount(), date: selectedDate),
+                    ),
                   const SizedBox(height: 8),
                   InkWell(
                     onTap: () async {
@@ -259,6 +270,11 @@ class ReceivablesScreen extends StatelessWidget {
     );
 
     if (confirmed != true || !context.mounted) return;
+    if (category == kBusinessSavingCategory &&
+        !await confirmClosedYear(context, [selectedDate])) {
+      return;
+    }
+    if (!context.mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     final cashAccounts = context.read<CashAccountProvider>();
     final receivables = context.read<ReceivableProvider>();
@@ -283,6 +299,35 @@ class ReceivablesScreen extends StatelessWidget {
           ? 'Receivable from ${nameCtrl.text.trim()} added'
           : failureText(receivables.error, 'Could not add the receivable')),
     ));
+  }
+}
+
+/// What business saving holds for a receivable of [amount] taken out of it.
+class _SavingNote extends StatelessWidget {
+  final double amount;
+  final DateTime date;
+
+  const _SavingNote({required this.amount, required this.date});
+
+  @override
+  Widget build(BuildContext context) {
+    final ledger = context.watch<ReserveProvider>().ledger;
+    final counts =
+        ledger.hasStarted && !date.isBefore(ledger.days.first.date);
+    final short = counts && amount > ledger.saving;
+    final holds = formatCurrency(ledger.saving);
+    return Text(
+      !counts
+          ? 'Business saving has not started on this date, so nothing comes '
+              'out of it.'
+          : short
+              ? 'More than business saving holds ($holds). It would go below '
+                  'zero.'
+              : 'Comes out of business saving, which holds $holds. '
+                  'Repayments go to the business, not back into it.',
+      style: TextStyle(
+          fontSize: 12, color: short ? AppTheme.errorColor : Colors.grey),
+    );
   }
 }
 

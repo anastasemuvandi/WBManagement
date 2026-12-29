@@ -6,6 +6,7 @@ import '../../../core/family/family_models.dart';
 import '../../../core/family/family_provider.dart';
 import '../../../core/providers/cash_account_provider.dart';
 import 'family_style.dart';
+import '../../widgets/closed_year.dart';
 
 /// Records a refund against [expense]. The amount is capped at what has not
 /// been refunded yet. Returns true when a refund was saved.
@@ -127,6 +128,7 @@ Future<bool> showAddRefundDialog(
     ),
   );
   if (ok != true || !context.mounted) return false;
+  if (!await confirmClosedYear(context, [date])) return false;
 
   final note = noteCtrl.text.trim();
   final saved = await provider.addRefund(Refund(

@@ -8,6 +8,7 @@ import '../core/providers/expense_provider.dart';
 import '../core/providers/payable_provider.dart';
 import '../core/providers/product_provider.dart';
 import '../core/providers/receivable_provider.dart';
+import '../core/providers/reserve_provider.dart';
 import '../core/providers/sale_provider.dart';
 
 /// Reads everything from the database again, after all of it changed.
@@ -21,4 +22,5 @@ Future<void> reloadAllProviders(BuildContext context) => Future.wait([
       context.read<DashboardProvider>().load(),
       context.read<CashAccountProvider>().load(),
       context.read<FamilyProvider>().loadAll(),
+      context.read<ReserveProvider>().load(),
     ]);

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'package:timberb_management/core/providers/reserve_provider.dart';
 import 'package:timberb_management/core/database/database_helper.dart';
 import 'package:timberb_management/core/family/family_models.dart';
 import 'package:timberb_management/core/family/family_provider.dart';
@@ -249,6 +250,7 @@ void main() {
         ChangeNotifierProvider(create: (_) => ExpenseProvider()),
         ChangeNotifierProvider.value(value: cash),
         ChangeNotifierProvider.value(value: family),
+        ChangeNotifierProvider(create: (_) => ReserveProvider()),
       ],
       child: MaterialApp(
           theme: AppTheme.lightTheme,

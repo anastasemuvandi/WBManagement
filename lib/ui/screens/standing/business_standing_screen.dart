@@ -218,7 +218,7 @@ class _BusinessStandingScreenState extends State<BusinessStandingScreen> {
             if (s.saleDebts > 0)
               _Row(label: 'From debt sales', value: s.saleDebts),
             if (s.otherDebts > 0)
-              _Row(label: 'Advances & loans given', value: s.otherDebts),
+              _Row(label: 'Advances, loans & saving placed', value: s.otherDebts),
             if (s.receivables <= 0)
               const _EmptyRow(label: 'Nothing outstanding'),
           ],

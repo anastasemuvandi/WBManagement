@@ -10,6 +10,7 @@ import '../../../core/providers/dashboard_provider.dart';
 import '../../../core/providers/product_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
+import '../../widgets/closed_year.dart';
 
 /// Adds pieces to [product]'s stock or takes them out by hand, for a reason
 /// that is neither a restock nor a sale (stock stolen, damaged, found in a
@@ -79,6 +80,7 @@ class _StockAdjustmentDialogState extends State<_StockAdjustmentDialog> {
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
+    if (!await confirmClosedYear(context, [_date]) || !mounted) return;
     setState(() => _saving = true);
     final note = _noteCtrl.text.trim();
     final provider = context.read<ProductProvider>();

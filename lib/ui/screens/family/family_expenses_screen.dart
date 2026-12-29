@@ -8,6 +8,7 @@ import '../../../core/providers/cash_account_provider.dart';
 import 'family_style.dart';
 import 'family_expense_tile.dart';
 import 'family_expense_form_screen.dart';
+import '../../widgets/closed_year.dart';
 
 class FamilyExpensesScreen extends StatefulWidget {
   const FamilyExpensesScreen({super.key});
@@ -129,7 +130,8 @@ class _FamilyExpensesScreenState extends State<FamilyExpensesScreen> {
                               ],
                             ),
                           );
-                          if (sure == true) {
+                          if (sure != true || !context.mounted) return false;
+                          if (await confirmClosedYear(context, [expense.date])) {
                             await provider.deleteExpense(expense.id!);
                             accounts.load();
                           }

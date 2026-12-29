@@ -13,6 +13,7 @@ import '../inventory/restock_screen.dart';
 import '../expenses/expense_form_screen.dart';
 import '../finance/payables_screen.dart';
 import '../finance/receivables_screen.dart';
+import '../reserve/reserve_card.dart';
 import '../settings/backup_section.dart';
 import '../settings/settings_screen.dart';
 
@@ -103,6 +104,10 @@ class DashboardScreen extends StatelessWidget {
                     ),
                   ],
                 ),
+                const SizedBox(height: 16),
+
+                const SectionHeader(title: 'RESERVE & TARGETS'),
+                const ReserveCard(),
                 const SizedBox(height: 16),
 
                 // This month

@@ -13,6 +13,8 @@ import '../../../core/constants.dart';
 import '../../reload_all.dart';
 import 'assets_screen.dart';
 import 'backup_section.dart';
+import '../../../core/providers/reserve_provider.dart';
+import '../reserve/reserve_card.dart';
 import '../inventory/products_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -41,6 +43,17 @@ class SettingsScreen extends StatelessWidget {
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute(builder: (_) => const AssetsScreen()),
+            ),
+          ),
+          _Tile(
+            icon: Icons.flag_outlined,
+            title: 'Targets & Reserve',
+            subtitle: 'Business year, school fees and business saving',
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                  builder: (_) =>
+                      targetsScreen(context.read<ReserveProvider>().ledger)),
             ),
           ),
           const Divider(),
@@ -191,7 +204,7 @@ class SettingsScreen extends StatelessWidget {
       context,
       title: 'Clear All Data',
       message:
-          'This will permanently delete ALL products, sales, expenses, receivables, payables, assets, accounts and family expenses. This cannot be undone.\n\nType "DELETE" to confirm.',
+          'This will permanently delete ALL products, sales, expenses, receivables, payables, assets, accounts, family expenses and targets. This cannot be undone.\n\nType "DELETE" to confirm.',
       confirmLabel: 'Clear Everything',
       isDestructive: true,
     );

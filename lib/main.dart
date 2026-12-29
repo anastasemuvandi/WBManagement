@@ -11,6 +11,7 @@ import 'core/providers/payable_provider.dart';
 import 'core/providers/asset_provider.dart';
 import 'core/providers/dashboard_provider.dart';
 import 'core/providers/cash_account_provider.dart';
+import 'core/providers/reserve_provider.dart';
 import 'app.dart';
 
 void main() {
@@ -31,6 +32,7 @@ void main() {
         ChangeNotifierProvider(create: (_) => DashboardProvider()),
         ChangeNotifierProvider(create: (_) => CashAccountProvider()),
         ChangeNotifierProvider(create: (_) => FamilyProvider()),
+        ChangeNotifierProvider(create: (_) => ReserveProvider()),
       ],
       child: const TimberBManagementApp(),
     ),

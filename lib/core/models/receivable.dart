@@ -1,3 +1,4 @@
+import '../constants.dart';
 import '../utils/formatters.dart';
 
 class Receivable {
@@ -10,7 +11,7 @@ class Receivable {
   final double balance;
   final String status;
   final DateTime date;
-  final String category; // 'sale', 'advance_supplier', 'loan', 'investment'
+  final String category; // 'sale' or one of kReceivableCategories
   final String? note;
   // The day it should be paid by, if one was agreed.
   final DateTime? dueDate;
@@ -38,6 +39,8 @@ class Receivable {
         return 'Money Lent';
       case 'investment':
         return 'Investment';
+      case kBusinessSavingCategory:
+        return 'Business Saving';
       default:
         return 'Debt Sale';
     }

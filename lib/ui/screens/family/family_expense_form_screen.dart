@@ -2,16 +2,19 @@ import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/constants.dart';
 import '../../../core/database/database_helper.dart' show failureText;
 import '../../../core/family/family_models.dart';
 import '../../../core/family/family_provider.dart';
 import '../../../core/models/cash_account.dart';
 import '../../../core/providers/cash_account_provider.dart';
+import '../../../core/providers/reserve_provider.dart';
 import '../../widgets/payment_split.dart';
 import 'family_style.dart';
 import 'calculator_sheet.dart';
 import 'category_badge.dart';
 import 'refund_dialog.dart';
+import '../../widgets/closed_year.dart';
 
 class FamilyExpenseFormScreen extends StatefulWidget {
   final FamilyExpense? expense;
@@ -126,6 +129,11 @@ class _FamilyExpenseFormScreenState extends State<FamilyExpenseFormScreen> {
       }
       payments[account.id!] = part;
     }
+    if (!await confirmClosedYear(
+            context, [_date, if (_isEdit) widget.expense!.date]) ||
+        !mounted) {
+      return;
+    }
     setState(() => _saving = true);
     final expense = FamilyExpense(
       id: _isEdit ? widget.expense!.id : null,
@@ -157,6 +165,42 @@ class _FamilyExpenseFormScreenState extends State<FamilyExpenseFormScreen> {
           a.copyWith(
               balance: a.balance + (widget.expense?.payments[a.id] ?? 0)),
       ];
+
+  /// Which virtual account the expense comes out of, and whether it covers it.
+  Widget _buildFund(List<FamilyCategory> categories) {
+    final ledger = context.watch<ReserveProvider>().ledger;
+    if (!ledger.hasStarted ||
+        _categoryId == null ||
+        _date.isBefore(ledger.days.first.date)) {
+      return const SizedBox.shrink();
+    }
+    bool isSchool(int? id) =>
+        categories.firstWhereOrNull((c) => c.id == id)?.name == kSchoolCategory;
+    final school = isSchool(_categoryId);
+    var holds = school ? ledger.school : ledger.reserve;
+    // When editing, what it already took out is added back.
+    final old = widget.expense;
+    if (old != null &&
+        isSchool(old.categoryId) == school &&
+        !old.date.isBefore(ledger.days.first.date)) {
+      holds += old.amount;
+    }
+    final short = (parseAmount(_amountCtrl.text) ?? 0) > holds;
+    final name = school ? 'school fees account' : 'reserve';
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Text(
+        short
+            ? 'More than the $name holds (${formatCurrency(holds)}). It would '
+                'go below zero.'
+            : 'Comes out of the $name, which holds ${formatCurrency(holds)}.',
+        style: TextStyle(
+            fontSize: 12,
+            fontWeight: short ? FontWeight.w600 : FontWeight.normal,
+            color: short ? kDanger : kTextSecondary),
+      ),
+    );
+  }
 
   Widget _buildPayment() {
     final accounts = _available(context.watch<CashAccountProvider>().accounts);
@@ -244,6 +288,7 @@ class _FamilyExpenseFormScreenState extends State<FamilyExpenseFormScreen> {
                       tooltip: 'Remove refund',
                       onPressed: () async {
                         final accounts = context.read<CashAccountProvider>();
+                        if (!await confirmClosedYear(context, [r.date])) return;
                         final ok = await provider.deleteRefund(r);
                         accounts.load();
                         if (!ok && mounted) {
@@ -289,7 +334,9 @@ class _FamilyExpenseFormScreenState extends State<FamilyExpenseFormScreen> {
                     ],
                   ),
                 );
-                if (confirm == true && context.mounted) {
+                if (confirm != true || !context.mounted) return;
+                if (await confirmClosedYear(context, [widget.expense!.date]) &&
+                    context.mounted) {
                   final accounts = context.read<CashAccountProvider>();
                   final ok = await provider.deleteExpense(widget.expense!.id!);
                   accounts.load();
@@ -442,6 +489,7 @@ class _FamilyExpenseFormScreenState extends State<FamilyExpenseFormScreen> {
                 );
               }).toList(),
             ),
+            _buildFund(categories),
 
             const SizedBox(height: 24),
 

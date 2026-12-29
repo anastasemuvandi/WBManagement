@@ -11,6 +11,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/confirmation_dialog.dart';
+import '../../widgets/closed_year.dart';
 import 'create_sale_screen.dart';
 import 'sale_detail_screen.dart';
 
@@ -130,6 +131,9 @@ class _SalesScreenState extends State<SalesScreen> {
       isDestructive: true,
     );
     if (!confirmed || !context.mounted) return;
+    if (!await confirmClosedYear(context, [sale.date]) || !context.mounted) {
+      return;
+    }
 
     final sales = context.read<SaleProvider>();
     final ok = await sales.deleteSale(sale.id!);
