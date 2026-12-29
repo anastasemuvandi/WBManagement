@@ -17,11 +17,12 @@ Color debtLevelColor(DebtLevel level) => switch (level) {
     };
 
 /// The debts owed to the business on a gauge of the limit set for them.
-/// Nothing while no limit is set.
+/// While none is set, an offer to set one if [onSetLimit] is given.
 class DebtLimitCard extends StatefulWidget {
   final VoidCallback? onTap;
+  final VoidCallback? onSetLimit;
 
-  const DebtLimitCard({super.key, this.onTap});
+  const DebtLimitCard({super.key, this.onTap, this.onSetLimit});
 
   @override
   State<DebtLimitCard> createState() => _DebtLimitCardState();
@@ -30,6 +31,7 @@ class DebtLimitCard extends StatefulWidget {
 class _DebtLimitCardState extends State<DebtLimitCard> {
   // Stays while records load again, as half of them would mislead.
   DebtLimit? _limit;
+  bool _loaded = false;
 
   @override
   Widget build(BuildContext context) {
@@ -43,6 +45,7 @@ class _DebtLimitCardState extends State<DebtLimitCard> {
         receivables.loading ||
         payables.loading ||
         assets.loading)) {
+      _loaded = true;
       final percent = receivables.debtLimitPercent;
       final standing = currentStanding(
           cash: cash,
@@ -58,7 +61,22 @@ class _DebtLimitCardState extends State<DebtLimitCard> {
               percent: percent);
     }
     final limit = _limit;
-    if (limit == null) return const SizedBox.shrink();
+    if (limit == null) {
+      if (!_loaded || widget.onSetLimit == null) {
+        return const SizedBox.shrink();
+      }
+      return Card(
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          leading: const Icon(Icons.speed_outlined),
+          title: const Text('Set a debt limit',
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+          subtitle: const Text('See on a graph when too much is owed to you'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: widget.onSetLimit,
+        ),
+      );
+    }
 
     final level = limit.level;
     final color = debtLevelColor(level);

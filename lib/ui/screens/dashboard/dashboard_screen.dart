@@ -16,6 +16,7 @@ import '../finance/payables_screen.dart';
 import '../finance/receivables_screen.dart';
 import '../reserve/reserve_card.dart';
 import '../settings/backup_section.dart';
+import '../settings/debt_limit_dialog.dart';
 import '../settings/settings_screen.dart';
 
 class DashboardScreen extends StatelessWidget {
@@ -198,6 +199,7 @@ class DashboardScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 DebtLimitCard(
+                    onSetLimit: () => showDebtLimitDialog(context),
                     onTap: () => _openList(context, 'Receivables',
                         const ReceivablesScreen())),
                 Row(

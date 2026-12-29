@@ -16,6 +16,7 @@ import 'package:timberb_management/core/providers/payable_provider.dart';
 import 'package:timberb_management/core/providers/product_provider.dart';
 import 'package:timberb_management/core/providers/receivable_provider.dart';
 import 'package:timberb_management/core/providers/reserve_provider.dart';
+import 'package:timberb_management/ui/screens/dashboard/dashboard_screen.dart';
 import 'package:timberb_management/ui/screens/finance/receivables_screen.dart';
 import 'package:timberb_management/ui/screens/settings/settings_screen.dart';
 
@@ -173,6 +174,24 @@ void main() {
       await tester.runAsync(() => receivables.setDebtLimit(80));
       await settle();
       expect(find.text('Safe'), findsOneWidget);
+
+      // The dashboard offers to set one while there is none.
+      await tester.runAsync(() => receivables.setDebtLimit(null));
+      await show(const DashboardScreen());
+      await settle();
+      final offer = find.text('Set a debt limit');
+      await tester.scrollUntilVisible(offer, 200,
+          scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(offer);
+      await settle();
+      await tester.tap(offer);
+      await settle();
+      await tester.enterText(find.byType(TextFormField), '20');
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await settle();
+      expect(offer, findsNothing);
+      expect(find.text('Over the limit'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });
