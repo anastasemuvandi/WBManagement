@@ -9,6 +9,7 @@ import '../../../core/providers/reserve_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
 import '../../widgets/amount_field.dart';
+import '../../widgets/debt_limit_card.dart';
 import '../../widgets/debt_list.dart';
 import '../../widgets/due_date.dart';
 import '../../widgets/empty_state.dart';
@@ -67,6 +68,7 @@ class ReceivablesScreen extends StatelessWidget {
                     (label: 'Investments', amount: provider.totalInvestments),
                     (label: 'Saving', amount: provider.totalSavings),
                   ],
+                  header: const DebtLimitCard(),
                   sections: [
                     (title: 'DEBTS OWED TO YOU', entries: entries((r) => r.isDebt)),
                     (title: 'INVESTMENTS', entries: entries((r) => r.isInvestment)),

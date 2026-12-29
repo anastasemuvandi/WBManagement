@@ -326,6 +326,7 @@ class DatabaseHelper {
     await _createBusinessYearsTable(db);
     await _createYearClosingsTable(db);
     await _createTargetChangesTable(db);
+    await _createSettingsTable(db);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -568,7 +569,16 @@ class DatabaseHelper {
     if (oldVersion < 22) await _createBusinessYearsTable(db);
     if (oldVersion < 23) await _createYearClosingsTable(db);
     if (oldVersion < 24) await _createTargetChangesTable(db);
+    if (oldVersion < 25) await _createSettingsTable(db);
   }
+
+  /// Choices kept with the records, so that backups hold them too.
+  Future<void> _createSettingsTable(Database db) => db.execute('''
+        CREATE TABLE IF NOT EXISTS settings (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL
+        )
+      ''');
 
   /// The targets set for each business year.
   Future<void> _createBusinessYearsTable(Database db) => db.execute('''
@@ -1461,6 +1471,30 @@ class DatabaseHelper {
     return (result.first['cnt'] as int?) ?? 0;
   }
 
+  static const _debtLimitKey = 'debt_limit_percent';
+
+  /// The percent of the business value that the debts owed to it should stay
+  /// within, null when none is set.
+  Future<double?> getDebtLimitPercent() async {
+    final db = await database;
+    final rows = await db
+        .query('settings', where: 'key = ?', whereArgs: [_debtLimitKey]);
+    return rows.isEmpty
+        ? null
+        : double.tryParse(rows.single['value'] as String);
+  }
+
+  Future<void> setDebtLimitPercent(double? percent) async {
+    final db = await database;
+    if (percent == null) {
+      await db
+          .delete('settings', where: 'key = ?', whereArgs: [_debtLimitKey]);
+    } else {
+      await db.insert('settings', {'key': _debtLimitKey, 'value': '$percent'},
+          conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+  }
+
   Future<double> getTotalReceivablesBalance() async {
     final db = await database;
     final result = await db.rawQuery(
@@ -2158,6 +2192,7 @@ class DatabaseHelper {
     final db = await database;
     await db.transaction((txn) async {
       for (final table in [
+        'settings',
         'target_changes',
         'year_closings',
         'business_years',

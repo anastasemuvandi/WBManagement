@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../../core/database/database_helper.dart';
 import '../../../core/models/business_standing.dart';
 import '../../../core/providers/cash_account_provider.dart';
+import '../../../core/providers/current_standing.dart';
 import '../../../core/providers/product_provider.dart';
 import '../../../core/providers/receivable_provider.dart';
 import '../../../core/providers/payable_provider.dart';
@@ -122,29 +123,13 @@ class _BusinessStandingScreenState extends State<BusinessStandingScreen> {
     ]);
   }
 
-  BusinessStanding _current() {
-    final active = _products.activeProducts;
-    final debts = _receivables.openDebtReceivables;
-    return BusinessStanding(
-      accounts: _cash.accounts,
-      stockValue: _products.totalStockValue,
-      stockPieces: active.fold(0, (s, p) => s + p.quantityInPieces),
-      productCount: active.length,
-      saleDebts: debts
-          .where((r) => r.category == 'sale')
-          .fold(0, (s, r) => s + r.balance),
-      otherDebts: debts
-          .where((r) => r.category != 'sale')
-          .fold(0, (s, r) => s + r.balance),
-      savingPlaced: _receivables.totalSavings,
-      investments: _receivables.totalInvestments,
-      investmentCount: _receivables.openInvestments.length,
-      assetValue: _assets.totalCurrentValue,
-      assetCount: _assets.activeAssets.length,
-      payables: _payables.totalOutstanding,
-      payableCount: _payables.openPayables.length,
-    );
-  }
+  BusinessStanding _current() => currentStanding(
+        cash: _cash,
+        products: _products,
+        receivables: _receivables,
+        payables: _payables,
+        assets: _assets,
+      );
 
   @override
   Widget build(BuildContext context) {

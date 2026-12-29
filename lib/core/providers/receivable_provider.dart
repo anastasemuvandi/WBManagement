@@ -6,12 +6,31 @@ import '../models/receivable_payment.dart';
 class ReceivableProvider extends ChangeNotifier {
   final _db = DatabaseHelper();
   List<Receivable> _receivables = [];
+  double? _debtLimitPercent;
   bool _loading = false;
   String? _error;
 
   List<Receivable> get receivables => _receivables;
   bool get loading => _loading;
   String? get error => _error;
+
+  /// The percent of the business value that the debts owed to it should stay
+  /// within, null when none is set.
+  double? get debtLimitPercent => _debtLimitPercent;
+
+  /// Sets the limit on debts, or with null removes it.
+  Future<bool> setDebtLimit(double? percent) async {
+    try {
+      await _db.setDebtLimitPercent(percent);
+      _debtLimitPercent = percent;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _error = e.toString();
+      notifyListeners();
+      return false;
+    }
+  }
 
   /// Names already used, to pick from when adding a receivable.
   Future<List<Party>> knownParties() => _db.getKnownParties();
@@ -51,6 +70,7 @@ class ReceivableProvider extends ChangeNotifier {
     _error = null;
     notifyListeners();
     try {
+      _debtLimitPercent = await _db.getDebtLimitPercent();
       _receivables = await _db.getReceivables();
     } catch (e) {
       _error = e.toString();

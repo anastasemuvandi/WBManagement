@@ -8,6 +8,9 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:timberb_management/core/providers/reserve_provider.dart';
 import 'package:timberb_management/core/database/database_helper.dart';
 import 'package:timberb_management/core/models/cash_account.dart';
+import 'package:timberb_management/core/providers/asset_provider.dart';
+import 'package:timberb_management/core/providers/payable_provider.dart';
+import 'package:timberb_management/core/providers/product_provider.dart';
 import 'package:timberb_management/core/providers/cash_account_provider.dart';
 import 'package:timberb_management/core/providers/receivable_provider.dart';
 import 'package:timberb_management/ui/screens/finance/receivables_screen.dart';
@@ -52,6 +55,9 @@ void main() {
         ChangeNotifierProvider.value(value: receivables),
         ChangeNotifierProvider.value(value: accounts),
         ChangeNotifierProvider(create: (_) => ReserveProvider()),
+        ChangeNotifierProvider(create: (_) => AssetProvider()),
+        ChangeNotifierProvider(create: (_) => ProductProvider()),
+        ChangeNotifierProvider(create: (_) => PayableProvider()),
       ],
       child: const MaterialApp(home: Scaffold(body: ReceivablesScreen())),
     ));

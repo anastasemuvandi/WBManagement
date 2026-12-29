@@ -8,11 +8,13 @@ import '../../../core/providers/receivable_provider.dart';
 import '../../../core/providers/payable_provider.dart';
 import '../../../core/providers/asset_provider.dart';
 import '../../../core/utils/csv_exporter.dart';
+import '../../../core/utils/formatters.dart';
 import '../../widgets/confirmation_dialog.dart';
 import '../../../core/constants.dart';
 import '../../reload_all.dart';
 import 'assets_screen.dart';
 import 'backup_section.dart';
+import 'debt_limit_dialog.dart';
 import '../../../core/providers/reserve_provider.dart';
 import '../reserve/reserve_card.dart';
 import '../inventory/products_screen.dart';
@@ -55,6 +57,20 @@ class SettingsScreen extends StatelessWidget {
                   builder: (_) =>
                       targetsScreen(context.read<ReserveProvider>().ledger)),
             ),
+          ),
+          Consumer<ReceivableProvider>(
+            builder: (context, provider, _) {
+              final percent = provider.debtLimitPercent;
+              return _Tile(
+                icon: Icons.speed_outlined,
+                title: 'Debt Limit',
+                subtitle: percent == null
+                    ? 'Not set: how much may be owed to you'
+                    : 'Up to ${formatAmountInput(percent)}% of the business '
+                        'value may be owed to you',
+                onTap: () => showDebtLimitDialog(context),
+              );
+            },
           ),
           const Divider(),
           const _SectionHeader('BACKUP'),
@@ -204,7 +220,7 @@ class SettingsScreen extends StatelessWidget {
       context,
       title: 'Clear All Data',
       message:
-          'This will permanently delete ALL products, sales, expenses, receivables, payables, assets, accounts, family expenses and targets. This cannot be undone.\n\nType "DELETE" to confirm.',
+          'This will permanently delete ALL products, sales, expenses, receivables, payables, assets, accounts, family expenses, targets and the debt limit. This cannot be undone.\n\nType "DELETE" to confirm.',
       confirmLabel: 'Clear Everything',
       isDestructive: true,
     );

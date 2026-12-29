@@ -55,6 +55,8 @@ class DebtEntry {
 /// in a section, the most pressing first.
 class DebtList extends StatefulWidget {
   final List<({String label, double amount})> totals;
+  // Below the totals.
+  final Widget? header;
   final List<({String title, List<DebtEntry> entries})> sections;
   // Shown when nothing is open.
   final String nothingOpen;
@@ -62,6 +64,7 @@ class DebtList extends StatefulWidget {
   const DebtList({
     super.key,
     required this.totals,
+    this.header,
     required this.sections,
     required this.nothingOpen,
   });
@@ -146,6 +149,7 @@ class _DebtListState extends State<DebtList> {
           ],
         ),
         const SizedBox(height: 12),
+        if (widget.header != null) widget.header!,
         SegmentedButton<bool>(
           showSelectedIcon: false,
           segments: [

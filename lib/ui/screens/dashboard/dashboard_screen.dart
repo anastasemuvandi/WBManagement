@@ -6,6 +6,7 @@ import '../../../core/providers/product_provider.dart';
 import '../../../core/providers/receivable_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
+import '../../widgets/debt_limit_card.dart';
 import '../../widgets/stat_card.dart';
 import '../../widgets/section_header.dart';
 import '../sales/create_sale_screen.dart';
@@ -196,6 +197,9 @@ class DashboardScreen extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 8),
+                DebtLimitCard(
+                    onTap: () => _openList(context, 'Receivables',
+                        const ReceivablesScreen())),
                 Row(
                   children: [
                     Expanded(
@@ -340,6 +344,16 @@ class DashboardScreen extends StatelessWidget {
     );
   }
 }
+
+/// Opens a list of debts that is a tab elsewhere on its own.
+void _openList(BuildContext context, String title, Widget screen) =>
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            Scaffold(appBar: AppBar(title: Text(title)), body: screen),
+      ),
+    );
 
 class _QuickActions extends StatelessWidget {
   @override
@@ -500,13 +514,7 @@ class _DueCard extends StatelessWidget {
               '${debts.soon} due within ${_DueDebts.soonDays} days',
           ].join('  ·  ')),
           trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) => Scaffold(
-                  appBar: AppBar(title: Text(screenTitle)), body: screen),
-            ),
-          ),
+          onTap: () => _openList(context, screenTitle, screen),
         ),
       ),
     );

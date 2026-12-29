@@ -11,6 +11,7 @@ import 'package:timberb_management/core/models/cash_account.dart';
 import 'package:timberb_management/core/models/payable.dart';
 import 'package:timberb_management/core/models/product.dart';
 import 'package:timberb_management/core/models/receivable.dart';
+import 'package:timberb_management/core/providers/asset_provider.dart';
 import 'package:timberb_management/core/providers/cash_account_provider.dart';
 import 'package:timberb_management/core/providers/dashboard_provider.dart';
 import 'package:timberb_management/core/providers/payable_provider.dart';
@@ -99,6 +100,7 @@ void main() {
         ChangeNotifierProvider.value(value: receivables),
         ChangeNotifierProvider.value(value: payables),
         ChangeNotifierProvider.value(value: dashboard),
+        ChangeNotifierProvider(create: (_) => AssetProvider()),
         ChangeNotifierProvider(create: (_) => ReserveProvider()),
       ],
       child: MaterialApp(home: screen),
