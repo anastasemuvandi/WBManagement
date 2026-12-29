@@ -6,8 +6,8 @@ import '../theme/app_theme.dart';
 /// How a sale stands now: paid at once, owed, or owed and since repaid.
 String saleStatusLabel(SaleEntry e) => !e.isSettled
     ? 'Owes ${formatCurrency(e.owed)}'
-    : e.sale.debtAmount > 0
-        ? 'Debt cleared'
+    : e.isDebtPaid
+        ? 'Debt fully paid'
         : 'Paid';
 
 /// Red only once overdue.

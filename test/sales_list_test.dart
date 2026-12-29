@@ -16,6 +16,7 @@ import 'package:timberb_management/core/providers/dashboard_provider.dart';
 import 'package:timberb_management/core/providers/product_provider.dart';
 import 'package:timberb_management/core/providers/receivable_provider.dart';
 import 'package:timberb_management/core/providers/sale_provider.dart';
+import 'package:timberb_management/core/utils/pdf_generator.dart';
 import 'package:timberb_management/ui/screens/sales/sales_screen.dart';
 
 void main() {
@@ -64,14 +65,37 @@ void main() {
   test('what is owed follows the repayments', () {
     final cleared = entry(day, 42000, debt: 10000, left: 0);
     expect(cleared.isSettled, isTrue);
+    expect(cleared.isDebtPaid, isTrue);
+    // Paid at once, so there was no debt to pay.
+    expect(entry(day, 42000).isDebtPaid, isFalse);
     expect(cleared.received, 42000);
     final part = entry(day, 42000,
         debt: 10000, left: 4000, due: DateTime(2020));
     expect(part.owed, 4000);
     expect(part.received, 38000);
     expect(part.isOverdue, isTrue);
+    expect(part.isDebtPaid, isFalse);
     // Without its receivable at hand, all of the debt counts.
     expect(entry(day, 42000, debt: 10000).owed, 10000);
+  });
+
+  test('the invoice shows what is owed now', () {
+    final due = DateTime(2027, 1, 31);
+    List<(String, String)> rows(double debt, double left) =>
+        PdfGenerator.invoicePayment(
+            entry(day, 42000, debt: debt, left: left, due: due));
+
+    expect(rows(10000, 0), [('Payment:', 'Debt fully paid')]);
+    expect(rows(10000, 4000), [
+      ('Payment:', 'Cash + Debt'),
+      ('Paid:', '38,000 RWF'),
+      ('Balance due:', '4,000 RWF'),
+      ('Pay by:', '31 Jan 2027'),
+    ]);
+    expect(rows(42000, 42000),
+        [('Payment:', 'Debt'), ('Pay by:', '31 Jan 2027')]);
+    expect(PdfGenerator.invoicePayment(entry(day, 42000)),
+        [('Payment:', 'Cash')]);
   });
 
   test('search looks at the customer, phone, product, notes and total', () {
@@ -275,7 +299,7 @@ void main() {
       expect(find.text('Nothing is owed here'), findsOneWidget);
       await tester.tap(find.text('Paid (2)'));
       await tester.pumpAndSettle();
-      expect(find.text('Debt cleared'), findsOneWidget);
+      expect(find.text('Debt fully paid'), findsOneWidget);
 
       // A product sold last year is found without choosing its period.
       await tester.enterText(find.byType(TextField), 'oak');

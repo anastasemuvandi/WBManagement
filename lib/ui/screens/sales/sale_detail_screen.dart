@@ -144,7 +144,13 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
                     ('Cash', sale.cashAmount, AppTheme.cashColor),
                     ('MoMo', sale.momoAmount, AppTheme.cashColor),
                     ('Bank', sale.bankAmount, AppTheme.cashColor),
-                    ('Debt', sale.debtAmount, AppTheme.debtColor),
+                    entry.isDebtPaid
+                        ? (
+                            'Debt (fully paid)',
+                            sale.debtAmount,
+                            AppTheme.cashColor
+                          )
+                        : ('Debt', sale.debtAmount, AppTheme.debtColor),
                   ])
                     if (amount > 0)
                       Padding(

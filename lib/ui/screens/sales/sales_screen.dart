@@ -11,6 +11,7 @@ import '../../../core/models/sale_entry.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/report_period.dart';
 import '../../widgets/empty_state.dart';
+import '../../theme/app_theme.dart';
 import '../../widgets/confirmation_dialog.dart';
 import '../../widgets/closed_year.dart';
 import '../../widgets/due_date.dart';
@@ -406,7 +407,9 @@ class _CustomerCard extends StatelessWidget {
                   style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: saleStatusColor(overdue ?? owing))),
+                      color: saleStatusColor(overdue ?? owing)))
+            else if (group.entries.any((e) => e.isDebtPaid))
+              const _DebtPaid(),
           ],
         ),
         children: [
@@ -418,6 +421,35 @@ class _CustomerCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Says a debt was paid in full, set apart from sales paid at once.
+class _DebtPaid extends StatelessWidget {
+  const _DebtPaid();
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(
+          color: AppTheme.cashColor,
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.check_circle, size: 13, color: Colors.white),
+            SizedBox(width: 4),
+            Text(
+              'Debt fully paid',
+              style: TextStyle(
+                fontSize: 11,
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      );
 }
 
 class _SaleTile extends StatelessWidget {
@@ -486,25 +518,32 @@ class _SaleTile extends StatelessWidget {
                   Row(
                     children: [
                       Expanded(child: Text(details, style: grey)),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: color.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          saleStatusLabel(entry),
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: color,
-                            fontWeight: FontWeight.w600,
+                      if (!entry.isDebtPaid) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: color.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            saleStatusLabel(entry),
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: color,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
+                  if (entry.isDebtPaid)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 4),
+                      child: _DebtPaid(),
+                    ),
                   if (showProfit)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),

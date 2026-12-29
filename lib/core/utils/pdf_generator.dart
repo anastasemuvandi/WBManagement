@@ -1,8 +1,7 @@
 import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import '../models/sale.dart';
-import '../models/sale_item.dart';
+import '../models/sale_entry.dart';
 import '../constants.dart';
 import '../models/business_year.dart';
 import '../models/target_change.dart';
@@ -11,11 +10,26 @@ import 'closing_report.dart';
 import 'formatters.dart';
 
 class PdfGenerator {
-  static Future<Uint8List> generateInvoice(
-    Sale sale,
-    List<SaleItem> items, {
-    DateTime? debtDueDate,
-  }) async {
+  /// How the sale is paid as of now, repayments of its debt included.
+  static List<(String, String)> invoicePayment(SaleEntry entry) {
+    final sale = entry.sale;
+    final due = entry.debt?.dueDate;
+    return [
+      ('Payment:',
+          entry.isDebtPaid ? 'Debt fully paid' : sale.paymentMethodsLabel),
+      if (!entry.isSettled) ...[
+        if (entry.received > 0) ...[
+          ('Paid:', formatCurrency(entry.received)),
+          ('Balance due:', formatCurrency(entry.owed)),
+        ],
+        if (due != null) ('Pay by:', formatDate(due)),
+      ],
+    ];
+  }
+
+  static Future<Uint8List> generateInvoice(SaleEntry entry) async {
+    final sale = entry.sale;
+    final items = entry.items;
     final pdf = pw.Document();
 
     pdf.addPage(
@@ -88,14 +102,8 @@ class PdfGenerator {
                     crossAxisAlignment: pw.CrossAxisAlignment.end,
                     children: [
                       _infoRow('Date:', formatDate(sale.date)),
-                      _infoRow('Payment:', sale.paymentMethodsLabel),
-                      if (sale.isDebt && sale.paidAmount > 0) ...[
-                        _infoRow('Paid:', formatCurrency(sale.paidAmount)),
-                        _infoRow('Balance due:',
-                            formatCurrency(sale.debtAmount)),
-                      ],
-                      if (sale.isDebt && debtDueDate != null)
-                        _infoRow('Pay by:', formatDate(debtDueDate)),
+                      for (final (label, value) in invoicePayment(entry))
+                        _infoRow(label, value),
                     ],
                   ),
                 ],

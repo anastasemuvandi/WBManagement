@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart' show Transaction;
 import '../database/database_helper.dart';
 import '../models/customer.dart';
 import '../models/sale.dart';
+import '../models/sale_entry.dart';
 import '../models/sale_item.dart';
 import '../models/receivable.dart';
 import '../utils/pdf_generator.dart';
@@ -383,8 +384,8 @@ class SaleProvider extends ChangeNotifier {
       final items = await _db.getSaleItems(saleId);
       final debt =
           sale.isDebt ? await _db.getReceivableBySaleId(saleId) : null;
-      return await PdfGenerator.generateInvoice(sale, items,
-          debtDueDate: debt?.dueDate);
+      return await PdfGenerator.generateInvoice(
+          SaleEntry(sale, items: items, debt: debt));
     } catch (e) {
       _error = e.toString();
       notifyListeners();

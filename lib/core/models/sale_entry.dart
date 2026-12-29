@@ -37,6 +37,10 @@ class SaleEntry {
   }
 
   bool get isSettled => owed == 0;
+
+  /// Left a debt that has since been paid in full.
+  bool get isDebtPaid => isSettled && sale.debtAmount > 0;
+
   bool get isOverdue => !isSettled && (debt?.isOverdue ?? false);
 
   /// A sale to somebody whose name was not taken.
