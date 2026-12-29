@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../../core/database/database_helper.dart';
+import '../../../core/models/product_profit.dart';
 import '../../../core/providers/dashboard_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/report_period.dart';
@@ -12,6 +13,7 @@ import '../../widgets/section_header.dart';
 import '../../widgets/stat_card.dart';
 import '../compare/compare_screen.dart';
 import 'forecasting_screen.dart';
+import 'product_profit_card.dart';
 
 final _shortMonth = DateFormat('MMM');
 
@@ -27,6 +29,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   bool _loading = false;
   List<Map<String, dynamic>> _monthlyData = [];
   List<Map<String, dynamic>> _topProducts = [];
+  List<ProductProfit> _productProfits = [];
   List<Map<String, dynamic>> _expensesByCategory = [];
   double _revenue = 0, _expenses = 0, _cogs = 0, _stockLosses = 0;
   double _profit = 0;
@@ -70,6 +73,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       _db.getTopProducts(8),
       _db.getExpensesByCategory(r.start, r.end),
       _db.getStockLossesForPeriod(r.start, r.end),
+      _db.getProductProfits(r.start, r.end),
     ]);
 
     final totals = results[0] as Map<String, double>;
@@ -79,6 +83,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final top = results[4] as List<Map<String, dynamic>>;
     final cats = results[5] as List<Map<String, dynamic>>;
     final lossTotal = results[6] as double;
+    final productProfits = results[7] as List<ProductProfit>;
 
     if (mounted && load == _loadCount) {
       setState(() {
@@ -91,6 +96,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         _profit = _revenue - _expenses - _cogs - _stockLosses;
         _monthlyData = monthly;
         _topProducts = top;
+        _productProfits = productProfits;
         _expensesByCategory = cats;
         _loading = false;
       });
@@ -224,15 +230,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
                       ),
                     ),
                     const SizedBox(height: 4),
-                    const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    const Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 16,
                       children: [
                         _Legend(
                             color: AppTheme.secondaryColor, label: 'Revenue'),
-                        SizedBox(width: 16),
                         _Legend(
                             color: AppTheme.primaryColor, label: 'All costs'),
-                        SizedBox(width: 16),
                         _Legend(color: AppTheme.cashColor, label: 'Profit'),
                       ],
                     ),
@@ -295,6 +300,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         }).toList(),
                       ),
                     ),
+                    const SizedBox(height: 20),
+                  ],
+
+                  if (_productProfits.isNotEmpty) ...[
+                    const SectionHeader(title: 'PROFIT BY PRODUCT'),
+                    ProductProfitCard(_productProfits),
                     const SizedBox(height: 20),
                   ],
 

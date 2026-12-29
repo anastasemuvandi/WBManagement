@@ -4,6 +4,7 @@ import 'package:path/path.dart';
 import '../constants.dart';
 import '../utils/formatters.dart';
 import '../models/product.dart';
+import '../models/product_profit.dart';
 import '../models/sale.dart';
 import '../models/sale_item.dart';
 import '../models/stock_adjustment.dart';
@@ -1441,6 +1442,26 @@ class DatabaseHelper {
         'profit': revenue - expenses - cogs - losses,
       };
     }).toList();
+  }
+
+  /// What each product sold in the period, the most profitable first, at the
+  /// cost [getCostOfGoodsSoldForPeriod] counts.
+  Future<List<ProductProfit>> getProductProfits(
+      DateTime from, DateTime to) async {
+    final db = await database;
+    final rows = await db.rawQuery('''
+      SELECT p.name AS name,
+             SUM(si.quantity) AS quantity,
+             SUM(si.line_total) AS sold,
+             SUM(si.line_total - si.quantity * COALESCE(si.unit_cost, p.default_purchase_price)) AS profit
+      FROM sale_items si
+      JOIN sales s ON s.id = si.sale_id
+      JOIN products p ON p.id = si.product_id
+      WHERE s.date >= ? AND s.date < ?
+      GROUP BY si.product_id
+      ORDER BY profit DESC, name
+    ''', [from.toIso8601String(), to.toIso8601String()]);
+    return rows.map(ProductProfit.fromMap).toList();
   }
 
   Future<List<Map<String, dynamic>>> getTopProducts(int limit) async {
