@@ -897,7 +897,7 @@ class DatabaseHelper {
       'sales',
       where: where,
       whereArgs: args,
-      orderBy: 'date DESC',
+      orderBy: 'date DESC, id DESC',
     );
     return rows.map(Sale.fromMap).toList();
   }
@@ -929,6 +929,17 @@ class DatabaseHelper {
       whereArgs: [saleId],
     );
     return rows.map(SaleItem.fromMap).toList();
+  }
+
+  /// What was sold in every sale, by the sale's id.
+  Future<Map<int, List<SaleItem>>> getItemsBySale() async {
+    final db = await database;
+    final items = <int, List<SaleItem>>{};
+    for (final row in await db.query('sale_items', orderBy: 'id')) {
+      final item = SaleItem.fromMap(row);
+      (items[item.saleId] ??= []).add(item);
+    }
+    return items;
   }
 
   Future<void> deleteSaleItems(int saleId) async {

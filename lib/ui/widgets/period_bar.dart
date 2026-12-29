@@ -58,11 +58,14 @@ Future<DateTime?> pickPeriod(
 class PeriodBar extends StatelessWidget implements PreferredSizeWidget {
   final PeriodSelection selection;
   final ValueChanged<PeriodSelection> onChanged;
+  // Whether all dates can be chosen too.
+  final bool withAll;
 
   const PeriodBar({
     super.key,
     required this.selection,
     required this.onChanged,
+    this.withAll = false,
   });
 
   @override
@@ -101,7 +104,7 @@ class PeriodBar extends StatelessWidget implements PreferredSizeWidget {
   /// Opens the chooser for the period on show, where there is one.
   VoidCallback? _onLabelTap(BuildContext context) => switch (selection.kind) {
         PeriodKind.daily || PeriodKind.weekly => () => _pick(context),
-        null => () => _pickCustomRange(context),
+        null when !selection.isAll => () => _pickCustomRange(context),
         _ => null,
       };
 
@@ -132,10 +135,18 @@ class PeriodBar extends StatelessWidget implements PreferredSizeWidget {
                   ),
                   const SizedBox(width: 8),
                 ],
+                if (withAll) ...[
+                  PeriodChip(
+                    label: 'All',
+                    selected: selection.isAll,
+                    onTap: () => onChanged(PeriodSelection.all()),
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 PeriodChip(
                   label: _customLabel,
                   icon: Icons.date_range,
-                  selected: kind == null,
+                  selected: kind == null && !selection.isAll,
                   onTap: () => _pickCustomRange(context),
                 ),
               ],
@@ -144,7 +155,7 @@ class PeriodBar extends StatelessWidget implements PreferredSizeWidget {
         ),
         PeriodNavigator(
           label: kind == null
-              ? _customLabel
+              ? (selection.isAll ? 'All dates' : _customLabel)
               : periodLabel(kind, selection.anchor, now),
           subLabel: kind == null ? null : periodSubLabel(kind, selection.anchor),
           onTap: _onLabelTap(context),

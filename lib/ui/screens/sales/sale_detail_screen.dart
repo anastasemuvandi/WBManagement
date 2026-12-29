@@ -1,13 +1,16 @@
+import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
 import '../../../core/models/sale.dart';
+import '../../../core/models/sale_entry.dart';
 import '../../../core/models/sale_item.dart';
 import '../../../core/providers/sale_provider.dart';
 import '../../../core/providers/receivable_provider.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../ui/theme/app_theme.dart';
 import '../../widgets/due_date.dart';
+import '../../widgets/sale_status.dart';
 import 'create_sale_screen.dart';
 
 class SaleDetailScreen extends StatefulWidget {
@@ -66,6 +69,11 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     final sale = _sale!;
+    final entry = SaleEntry(sale,
+        debt: context
+            .watch<ReceivableProvider>()
+            .receivables
+            .firstWhereOrNull((r) => r.saleId == sale.id));
 
     return Scaffold(
       appBar: AppBar(
@@ -100,10 +108,8 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
                       _detail('Date', formatDate(sale.date)),
                       _detail(
                         'Payment',
-                        sale.settlementLabel,
-                        valueColor: sale.isCash
-                            ? AppTheme.cashColor
-                            : AppTheme.debtColor,
+                        saleStatusLabel(entry),
+                        valueColor: saleStatusColor(entry),
                       ),
                     ],
                   ),
@@ -320,7 +326,9 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
 
   Widget _detail(String label, String value,
       {Color? valueColor, bool bold = false}) {
-    return Column(
+    // Goes over two lines where it does not fit beside the other one.
+    return Flexible(
+        child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(label,
@@ -338,7 +346,7 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
           ),
         ),
       ],
-    );
+    ));
   }
 }
 

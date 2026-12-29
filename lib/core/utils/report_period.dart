@@ -115,15 +115,17 @@ String periodLabel(PeriodKind kind, DateTime anchor, DateTime now) {
   }
 }
 
-/// The period chosen on a screen: one of a [kind], or days of one's own.
+/// The period chosen on a screen: one of a [kind], days of one's own, or all
+/// dates.
 class PeriodSelection {
-  /// Null for days of one's own.
+  /// Null for days of one's own and for all dates.
   final PeriodKind? kind;
 
   /// A day inside the period; unused for days of one's own.
   final DateTime anchor;
 
-  /// The days chosen, both ends included, when [kind] is null.
+  /// The days chosen, both ends included. Null with no [kind] either means
+  /// all dates.
   final DateTimeRange? customDays;
 
   const PeriodSelection(PeriodKind this.kind, this.anchor) : customDays = null;
@@ -138,8 +140,16 @@ class PeriodSelection {
         anchor = days.start,
         customDays = days;
 
+  PeriodSelection.all()
+      : kind = null,
+        anchor = DateTime.now(),
+        customDays = null;
+
+  bool get isAll => kind == null && customDays == null;
+
   /// Start included, end excluded.
   DateTimeRange get range {
+    if (isAll) return DateTimeRange(start: DateTime(1), end: DateTime(9999));
     final k = kind;
     if (k != null) return periodRange(k, anchor);
     final last = customDays!.end;

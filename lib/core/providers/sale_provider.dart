@@ -11,10 +11,14 @@ import '../utils/pdf_generator.dart';
 class SaleProvider extends ChangeNotifier {
   final _db = DatabaseHelper();
   List<Sale> _sales = [];
+  Map<int, List<SaleItem>> _items = {};
   bool _loading = false;
   String? _error;
 
   List<Sale> get sales => _sales;
+
+  /// What was sold in sale [saleId].
+  List<SaleItem> itemsOf(int? saleId) => _items[saleId] ?? const [];
   bool get loading => _loading;
   String? get error => _error;
 
@@ -31,7 +35,9 @@ class SaleProvider extends ChangeNotifier {
     _error = null;
     notifyListeners();
     try {
-      _sales = await _db.getSales(from: from, to: to);
+      final sales = await _db.getSales(from: from, to: to);
+      _items = await _db.getItemsBySale();
+      _sales = sales;
     } catch (e) {
       _error = e.toString();
     }

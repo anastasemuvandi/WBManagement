@@ -64,7 +64,7 @@ void main() {
       );
 
   Sale sale(double total, {double debt = 0, String? name}) => Sale(
-        date: DateTime(2026, 12, 20),
+        date: DateTime.now(),
         customerName: name,
         paymentType: debt > 0 ? 'debt' : 'cash',
         totalAmount: total,
