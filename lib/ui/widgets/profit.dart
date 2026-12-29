@@ -8,16 +8,25 @@ import '../theme/app_theme.dart';
 class ProfitText extends StatelessWidget {
   final double? profit;
   final double fontSize;
+  // Says that it is a gross one.
+  final bool gross;
 
-  const ProfitText(this.profit, {super.key, this.fontSize = 12});
+  const ProfitText(this.profit,
+      {super.key, this.fontSize = 12, this.gross = false});
 
   @override
   Widget build(BuildContext context) {
     final amount = profit?.round();
     final (text, color) = switch (amount) {
-      null => ('Profit unknown', Colors.grey.shade600),
-      < 0 => ('Loss ${formatCurrency(-profit!)}', AppTheme.errorColor),
-      _ => ('Profit ${formatCurrency(profit!)}', AppTheme.successColor),
+      null => ('${gross ? 'Gross profit' : 'Profit'} unknown', Colors.grey.shade600),
+      < 0 => (
+          '${gross ? 'Gross loss' : 'Loss'} ${formatCurrency(-profit!)}',
+          AppTheme.errorColor
+        ),
+      _ => (
+          '${gross ? 'Gross profit' : 'Profit'} ${formatCurrency(profit!)}',
+          AppTheme.successColor
+        ),
     };
     return Text(text,
         style: TextStyle(
@@ -25,18 +34,20 @@ class ProfitText extends StatelessWidget {
   }
 }
 
-/// Shows or hides the profits on every sales screen, for an app bar.
-class ProfitToggle extends StatelessWidget {
-  const ProfitToggle({super.key});
+/// Shows or hides the profits on every sales screen.
+class ProfitButton extends StatelessWidget {
+  const ProfitButton({super.key});
 
   @override
   Widget build(BuildContext context) {
     final shown = context.select<SaleProvider, bool>((p) => p.showProfits);
-    return IconButton(
-      icon: Icon(
-          shown ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-      tooltip: shown ? 'Hide gross profit' : 'Show gross profit',
+    return OutlinedButton.icon(
       onPressed: context.read<SaleProvider>().toggleProfits,
+      style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+      icon: Icon(
+          shown ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+          size: 18),
+      label: Text(shown ? 'Hide profit' : 'Show profit'),
     );
   }
 }

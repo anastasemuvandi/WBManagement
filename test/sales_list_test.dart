@@ -143,6 +143,34 @@ void main() {
       await dir.delete(recursive: true);
     });
 
+    /// Lets a choice reach the database.
+    Future<void> saved(WidgetTester tester) async {
+      for (var i = 0; i < 4; i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 30)));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pumpAndSettle();
+    }
+
+    test('showing profits is remembered, hidden at first', () async {
+      await DatabaseHelper().clearAllData();
+      final sales = SaleProvider();
+      await sales.load();
+      expect(sales.showProfits, isFalse);
+      final saving = sales.toggleProfits();
+      // Records loaded again meanwhile do not undo it.
+      await sales.load();
+      expect(sales.showProfits, isTrue);
+      await saving;
+      final again = SaleProvider();
+      await again.load();
+      expect(again.showProfits, isTrue);
+      await again.toggleProfits();
+      await sales.load();
+      expect(sales.showProfits, isFalse);
+    });
+
     testWidgets('filters, searches all dates and follows repayments',
         (tester) async {
       // A small phone.
@@ -215,8 +243,9 @@ void main() {
 
       // Profits show only once asked for, on the sale's own screen too.
       expect(find.textContaining('Profit'), findsNothing);
-      await tester.tap(find.byTooltip('Show gross profit'));
-      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show profit'));
+      await saved(tester);
+      expect(find.text('Gross profit 25,000 RWF'), findsOneWidget);
       expect(find.text('Profit 25,000 RWF'), findsOneWidget);
       expect(find.text('Profit 20,000 RWF'), findsOneWidget);
       expect(find.text('Profit 5,000 RWF'), findsOneWidget);
@@ -227,8 +256,8 @@ void main() {
       await tester.pumpAndSettle();
       // The item and the whole sale.
       expect(find.text('Profit 20,000 RWF'), findsNWidgets(2));
-      await tester.tap(find.byTooltip('Hide gross profit'));
-      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hide profit'));
+      await saved(tester);
       expect(find.textContaining('Profit'), findsNothing);
       await tester.pageBack();
       await tester.pumpAndSettle();
@@ -271,8 +300,8 @@ void main() {
       await tester.tap(find.text('BOB'));
       await tester.pumpAndSettle();
       expect(find.text('OAK BEAM × 7'), findsOneWidget);
-      await tester.tap(find.byTooltip('Show gross profit'));
-      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show profit'));
+      await saved(tester);
       // The customer and their one sale.
       expect(find.text('Profit 35,000 RWF'), findsNWidgets(2));
       expect(tester.takeException(), isNull);

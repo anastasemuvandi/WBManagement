@@ -1492,29 +1492,41 @@ class DatabaseHelper {
     return (result.first['cnt'] as int?) ?? 0;
   }
 
-  static const _debtLimitKey = 'debt_limit_percent';
-
-  /// The percent of the business value that the debts owed to it should stay
-  /// within, null when none is set.
-  Future<double?> getDebtLimitPercent() async {
+  Future<String?> _getSetting(String key) async {
     final db = await database;
-    final rows = await db
-        .query('settings', where: 'key = ?', whereArgs: [_debtLimitKey]);
-    return rows.isEmpty
-        ? null
-        : double.tryParse(rows.single['value'] as String);
+    final rows =
+        await db.query('settings', where: 'key = ?', whereArgs: [key]);
+    return rows.isEmpty ? null : rows.single['value'] as String;
   }
 
-  Future<void> setDebtLimitPercent(double? percent) async {
+  /// Keeps [value] under [key], or with null forgets it.
+  Future<void> _setSetting(String key, String? value) async {
     final db = await database;
-    if (percent == null) {
-      await db
-          .delete('settings', where: 'key = ?', whereArgs: [_debtLimitKey]);
+    if (value == null) {
+      await db.delete('settings', where: 'key = ?', whereArgs: [key]);
     } else {
-      await db.insert('settings', {'key': _debtLimitKey, 'value': '$percent'},
+      await db.insert('settings', {'key': key, 'value': value},
           conflictAlgorithm: ConflictAlgorithm.replace);
     }
   }
+
+  static const _debtLimitKey = 'debt_limit_percent';
+  static const _showProfitsKey = 'show_profits';
+
+  /// The percent of the business value that customers' debts should stay
+  /// within, null when none is set.
+  Future<double?> getDebtLimitPercent() async =>
+      double.tryParse(await _getSetting(_debtLimitKey) ?? '');
+
+  Future<void> setDebtLimitPercent(double? percent) =>
+      _setSetting(_debtLimitKey, percent?.toString());
+
+  /// Whether the sales screens show profits; not until asked for.
+  Future<bool> getShowProfits() async =>
+      await _getSetting(_showProfitsKey) == 'true';
+
+  Future<void> setShowProfits(bool show) =>
+      _setSetting(_showProfitsKey, '$show');
 
   Future<double> getTotalReceivablesBalance() async {
     final db = await database;

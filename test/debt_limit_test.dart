@@ -187,11 +187,10 @@ void main() {
       await tester.runAsync(() => receivables.setDebtLimit(null));
       await show(const DashboardScreen());
       await settle();
-      final offer = find.text('Set a debt limit');
-      await tester.scrollUntilVisible(offer, 200,
-          scrollable: find.byType(Scrollable).first);
-      await tester.ensureVisible(offer);
-      await settle();
+      final offer = find.text('Set limit');
+      // In sight without scrolling, with what is owed.
+      expect(offer.hitTestable(), findsOneWidget);
+      expect(find.text('400,000 RWF'), findsOneWidget);
       await tester.tap(offer);
       await settle();
       await tester.enterText(find.byType(TextFormField), '20');

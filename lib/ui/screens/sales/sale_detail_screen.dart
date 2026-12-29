@@ -83,7 +83,6 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
       appBar: AppBar(
         title: Text('Invoice #${sale.id?.toString().padLeft(5, '0')}'),
         actions: [
-          const ProfitToggle(),
           IconButton(
             icon: const Icon(Icons.edit_outlined),
             tooltip: 'Edit Sale',
@@ -188,13 +187,20 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
           if (sale.isDebt) _ReceivableStatus(saleId: sale.id!),
 
           const SizedBox(height: 8),
-          Text(
-            'ITEMS',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: Colors.grey.shade600,
-                  letterSpacing: 0.5,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'ITEMS',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: Colors.grey.shade600,
+                        letterSpacing: 0.5,
+                      ),
                 ),
+              ),
+              const ProfitButton(),
+            ],
           ),
           const SizedBox(height: 8),
 

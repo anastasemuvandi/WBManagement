@@ -16,13 +16,32 @@ class SaleProvider extends ChangeNotifier {
   String? _error;
   bool _showProfits = false;
 
-  /// Whether the sales screens show profits. Never saved, so that they are
-  /// hidden from customers again each time the app starts.
+  // The choice being saved, if any, for a load meanwhile not to undo it.
+  Future<void>? _savingChoice;
+
+  /// Whether the sales screens show profits. Stays as chosen when the app
+  /// starts again; hidden at first.
   bool get showProfits => _showProfits;
 
-  void toggleProfits() {
+  Future<void> toggleProfits() async {
     _showProfits = !_showProfits;
     notifyListeners();
+    // One already being saved goes on to save this one.
+    await (_savingChoice ??= _saveChoice());
+  }
+
+  Future<void> _saveChoice() async {
+    try {
+      bool saved;
+      do {
+        saved = _showProfits;
+        await _db.setShowProfits(saved);
+      } while (saved != _showProfits);
+    } catch (e) {
+      debugPrint('The choice could not be saved: $e');
+    } finally {
+      _savingChoice = null;
+    }
   }
 
   List<Sale> get sales => _sales;
@@ -47,6 +66,9 @@ class SaleProvider extends ChangeNotifier {
     try {
       final sales = await _db.getSales(from: from, to: to);
       _items = await _db.getItemsBySale();
+      final showProfits = await _db.getShowProfits();
+      // One made meanwhile is newer than what was read.
+      if (_savingChoice == null) _showProfits = showProfits;
       _sales = sales;
     } catch (e) {
       _error = e.toString();

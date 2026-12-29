@@ -64,7 +64,12 @@ class DashboardScreen extends StatelessWidget {
               children: [
                 // Quick Actions
                 _QuickActions(),
-                const SizedBox(height: 16),
+                const SizedBox(height: 8),
+                DebtLimitCard(
+                    onSetLimit: () => showDebtLimitDialog(context),
+                    onTap: () => _openList(context, 'Receivables',
+                        const ReceivablesScreen())),
+                const SizedBox(height: 8),
 
                 // Today's stats
                 const SectionHeader(title: "TODAY'S SUMMARY"),
@@ -198,10 +203,6 @@ class DashboardScreen extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 8),
-                DebtLimitCard(
-                    onSetLimit: () => showDebtLimitDialog(context),
-                    onTap: () => _openList(context, 'Receivables',
-                        const ReceivablesScreen())),
                 Row(
                   children: [
                     Expanded(

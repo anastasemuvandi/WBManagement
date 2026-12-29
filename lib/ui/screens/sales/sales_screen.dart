@@ -65,7 +65,6 @@ class _SalesScreenState extends State<SalesScreen> {
       appBar: AppBar(
         title: const Text('Sales'),
         actions: [
-          const ProfitToggle(),
           TextButton.icon(
             onPressed: () => setState(() => _byCustomer = !_byCustomer),
             icon: Icon(
@@ -155,7 +154,21 @@ class _SalesScreenState extends State<SalesScreen> {
             ],
           ),
       () => Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
+            padding: const EdgeInsets.only(top: 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: showProfit && shown.isNotEmpty
+                      ? ProfitText(all.profit, fontSize: 14, gross: true)
+                      : const SizedBox(),
+                ),
+                const SizedBox(width: 8),
+                const ProfitButton(),
+              ],
+            ),
+          ),
+      () => Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 12),
             child: SizedBox(
               width: double.infinity,
               child: SegmentedButton<_Filter>(

@@ -17,7 +17,8 @@ Color debtLevelColor(DebtLevel level) => switch (level) {
     };
 
 /// The debts from sales on a gauge of the limit set for them.
-/// While none is set, an offer to set one if [onSetLimit] is given.
+/// While none is set, only their total and an offer to set one, if
+/// [onSetLimit] is given.
 class DebtLimitCard extends StatefulWidget {
   final VoidCallback? onTap;
   final VoidCallback? onSetLimit;
@@ -67,13 +68,36 @@ class _DebtLimitCardState extends State<DebtLimitCard> {
       }
       return Card(
         clipBehavior: Clip.antiAlias,
-        child: ListTile(
-          leading: const Icon(Icons.speed_outlined),
-          title: const Text('Set a debt limit',
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-          subtitle: const Text('See on a graph when customers owe too much'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: widget.onSetLimit,
+        child: InkWell(
+          onTap: widget.onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Debts from sales',
+                          style: TextStyle(fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 2),
+                      Text(formatCurrency(receivables.totalDebts),
+                          style: const TextStyle(
+                              fontSize: 18, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 2),
+                      Text('Set a limit to see them on a graph',
+                          style: TextStyle(
+                              fontSize: 12, color: Colors.grey.shade600)),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ElevatedButton(
+                    onPressed: widget.onSetLimit,
+                    child: const Text('Set limit')),
+              ],
+            ),
+          ),
         ),
       );
     }
